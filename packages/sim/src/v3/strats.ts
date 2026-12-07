@@ -6,7 +6,7 @@ import type { Vec } from "./geo.js";
 export const SPOT = {
   tSpawn: [50, 91], outsideLong: [28, 84], longDoorsT: [20, 69], longMid: [17, 52], longTop: [16, 31],
   topMid: [50, 81], midT: [50, 64], midDoorsT: [50, 49], midCTT: [50, 38], shortT: [41, 41], rampBottom: [37.5, 36],
-  connT: [60, 36], upperTun: [72, 86], lowerTun: [85, 62], tunStage: [82, 51], bDoorsT: [85, 42],
+  connT: [58, 38], upperTun: [72, 86], lowerTun: [85, 62], tunStage: [82, 51], bDoorsT: [85, 42],
   // CT
   ctSpawn: [52, 9], aLongAWP: [17, 30], aPit: [8, 38], aAnchor: [26, 11], aRampHold: [37.5, 23], aCT: [40, 12],
   midAWP: [50, 21], midCT: [52, 33], midPush: [50, 43], longPush: [17, 57],
@@ -94,7 +94,7 @@ export const T_STRATS: TStrat[] = [
       [go("topMid"), hold("midDoorsT", "exec", -10), go("midDoorsT"), go("shortT"), hold("rampBottom", "exec", 1.8), ...SHORT_IN],
       [go("topMid"), hold("midDoorsT", "exec", -10), go("midDoorsT"), go("shortT"), hold("rampBottom", "exec", 1.0), smoke(U.smokeCTA, -1.5), go("rampBottom"), go("plantA"), plant],
       [go("outsideLong"), go("longDoorsT", true), smoke(U.smokeLongCorner, -3), hold("longTop", "exec", 1.4), ...LONG_IN],
-      [go("topMid"), smoke(U.smokeMidCT, -14), hold("midDoorsT", "exec", -10), go("midDoorsT"), go("shortT"), hold("rampBottom", "exec", 0.2), flash(U.flashRamp, -0.3), ...SHORT_IN],
+      [go("topMid"), smoke(U.smokeMidCT, -14), hold("midDoorsT", "exec", -10), go("midDoorsT"), go("shortT"), hold("rampBottom", "exec", 0.6), ...SHORT_IN],
     ],
   },
   {

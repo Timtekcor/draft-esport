@@ -21,7 +21,7 @@ export interface P3 {
 }
 export const P3D: P3 = {
   dt: 0.125, baseReact: 0.2, reflexK: 0.004, unawareK: 0.3, movingK: 0.04, holdK: 0, flashBlind: 2.2,
-  ttk: { rifle: 0.3, awp: 0.12, smg: 0.4, pistol: 0.32 }, aimK: 0.012, skillK: 0.022, noise: 0.35, armorPistol: 1.3, armorSmg: 1.15,
+  ttk: { rifle: 0.3, awp: 0.12, smg: 0.4, pistol: 0.32 }, aimK: 0.012, skillK: 0.031, noise: 0.35, armorPistol: 1.3, armorSmg: 1.15,
   smokeR: 3.6, smokeT: 18, mollyR: 3, mollyT: 7, flashR: 22, clutchK: 0.006, tiltK: 0.012, boostK: 0.03, tradeK: 0.12,
 };
 export const ROUND_TIME = 115, BOMB_TIME = 40, PLANT_TIME = 3.2;
@@ -54,7 +54,7 @@ interface Agent {
   team: Side; idx: number; card: PlayerCard; pos: Vec; face: Vec; alive: boolean; lo: Loadout;
   plan: Step[]; step: number; walking: boolean; moving: boolean;
   target: Agent | null; readyAt: number; flashedUntil: number; alertAt: Vec | null; alertUntil: number; lastFight: number;
-  bomb: boolean; acting: { kind: "plant" | "defuse"; until: number } | null; mode: string;
+  bomb: boolean; acting: { kind: "plant" | "defuse"; until: number } | null; mode: string; lastKill: number;
 }
 interface Util { kind: "smoke" | "flash" | "molly"; at: Vec; land: number; end: number; team: Side }
 
@@ -87,7 +87,7 @@ export function* playRound3(inp: RoundInput): Generator<Ev3 | Decision3, Outcome
   const mk = (team: Side, i: number, plan: Step[], pos: Vec): Agent => ({
     team, idx: i, card: teams[team].players[i]!, pos: [pos[0] + (i - 2) * 1.2, pos[1]], face: [0, team === C ? 1 : -1], alive: true, lo: inp.loadout[team][i]!,
     plan, step: 0, walking: false, moving: false, target: null, readyAt: 0, flashedUntil: 0, alertAt: null, alertUntil: 0, lastFight: -9,
-    bomb: false, acting: null, mode: "script",
+    bomb: false, acting: null, mode: "script", lastKill: -99,
   });
   const tAg = [0, 1, 2, 3, 4].map((i) => mk(T, i, strat.plans[i]!.map((s) => ({ ...s })), SPOT.tSpawn as Vec));
   tAg[2]!.bomb = true;
@@ -134,6 +134,7 @@ export function* playRound3(inp: RoundInput): Generator<Ev3 | Decision3, Outcome
     if (!aware) r += P.unawareK;
     if (a.moving) r += P.movingK; else if (aware) r -= P.holdK;
     if (now - a.lastFight < 3 && a.alertAt && dist(a.alertAt, e.pos) < 6) r -= P.tradeK;
+    r *= Math.exp(-(R(a) - 75) * P.skillK * 0.5); // better players also react faster
     return Math.max(0.08, r);
   };
   const killTime = (a: Agent, e: Agent) => {
@@ -376,7 +377,8 @@ export function* playRound3(inp: RoundInput): Generator<Ev3 | Decision3, Outcome
       const v = a.target!;
       if (!a.alive || !v.alive) continue;
       v.alive = false; v.target = null; v.acting = null;
-      const trade = now - v.lastFight < 3 && kills.length > 0 && kills[kills.length - 1]!.killer !== a.team;
+      const trade = now - v.lastKill < 4; // the victim had just taken a kill: this one is a trade
+      a.lastKill = now;
       kills.push({ killer: a.team, idx: a.idx, weapon: a.lo.weapon });
       emit({ t: r2(a.readyAt), type: "kill", killer: { team: a.team, idx: a.idx }, victim: { team: v.team, idx: v.idx }, weapon: a.lo.weapon, at: [r2(v.pos[0]), r2(v.pos[1])], from: [r2(a.pos[0]), r2(a.pos[1])], trade, flashed: v.flashedUntil > now, through: areaOf(v.pos) });
       a.target = null;
