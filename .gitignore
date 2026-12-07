@@ -12,3 +12,6 @@ unity/ClutchDeck/Logs
 unity/ClutchDeck/UserSettings
 unity/ClutchDeck/Build
 unity/sim-tests/parity3.txt
+# Character and weapon exports are copied from clutchdeck-assets on Tim's PC (large binaries)
+unity/ClutchDeck/Assets/ClutchDeck/Resources/ClutchDeck/Characters/
+unity/ClutchDeck/Assets/ClutchDeck/Resources/ClutchDeck/Weapons/

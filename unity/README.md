@@ -41,3 +41,22 @@ while (it.MoveNext()) {
 }
 Match.ApplyOutcome(state, plan, round.Outcome);
 ```
+
+## Slice 0.3 : match 3D commenté (`Assets/ClutchDeck/Game`)
+
+Le jeu se construit au lancement (`Game.Boot`), la scène `Scenes/Match.unity` est vide.
+
+- `Game.cs` : déroulé du match (menu, achats et stratégie, round en direct, fin de round), moteur v3 tiré en avance de 4 s, décisions de l'IGL qui mettent le jeu en pause.
+- `MatchFlow.cs` : équipes (joueurs fictifs de `GameData`), score MR12 ou MR6, économie CS2 simplifiée, IA des appels.
+- `Actor.cs` : personnage (Corsaires en attaque, Sentinelles en défense), arme sur l'os `weapon_r`, animations par Playables.
+- `WorldMap.cs` : carte Citadelle issue de Blender (`Resources/ClutchDeck/Map/citadelle.fbx`), calée sur la grille du moteur par les repères `SPOT_*`. Sans FBX, carte procédurale.
+- `Fx.cs` : tirs, grenades, fumées, molotovs, flash, bombe.
+- `BroadcastCam.cs` : caméra réalisateur (contact T/CT le plus proche, événements, bombe), vue carte, suivi de joueur.
+- `Hud.cs` : HUD de diffusion IMGUI (score, radar, kill feed, équipes, sous-titres Max et Léa, appels, panneaux).
+- `PostFx.cs` et `Shaders/CharacterAO.shader` : rendu URP (tonemapping ACES, bloom, vignette, AO des personnages).
+- `Editor/ClutchDeckBuild.cs` : `Setup` (URP, matériaux modèles, scène) et `Build` (exe Windows) en batchmode.
+- `Editor/ClutchDeckImport.cs` : réglages d'import des FBX (personnages en Generic avec boucles, armes et carte sans animation).
+
+Assets à copier depuis `clutchdeck-assets` (ignorés par git) : `Resources/ClutchDeck/Characters/{corsaires,sentinelles}.fbx` + textures, `Resources/ClutchDeck/Weapons/*.fbx` + `TEX_Palette_Weapons.png`.
+
+Test automatique : `ClutchDeck.exe -autoplay` joue un match court en spectateur à x4, enregistre des captures dans `autoplay/` à côté de l'exe et écrit `AUTOPLAY DONE` dans `Player.log`.
