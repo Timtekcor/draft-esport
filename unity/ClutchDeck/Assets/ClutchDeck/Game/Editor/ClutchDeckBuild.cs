@@ -27,6 +27,7 @@ namespace ClutchDeck.Game.Editor
             Template("Lit", "Universal Render Pipeline/Lit", "Standard");
             Template("Unlit", "Universal Render Pipeline/Unlit", "Unlit/Color");
             Template("CharacterAO", "ClutchDeck/CharacterAO", null);
+            Template("SoftFx", "ClutchDeck/SoftFx", null);     // smoke, flames, rings, glows (fixed blend: no variant lost in the build)
             if (!File.Exists(Scene))
             {
                 var sc = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

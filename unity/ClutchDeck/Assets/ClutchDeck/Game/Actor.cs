@@ -159,14 +159,11 @@ namespace ClutchDeck.Game
 
         void BuildRing()
         {
-            ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(ring.GetComponent<Collider>());
-            ring.name = "TeamRing";
-            ring.transform.SetParent(transform, false);
-            ring.transform.localPosition = new Vector3(0, 0.02f, 0);
-            ring.transform.localScale = new Vector3(0.9f, 0.005f, 0.9f);
-            var c = TeamColor; c.a = 0.55f;
-            var r = ring.GetComponent<Renderer>(); r.sharedMaterial = Look.Unlit(c, true); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // soft team-coloured ring on the floor (transparent procedural shader, readable from the broadcast camera)
+            var c = TeamColor * 1.6f; c.a = 0.9f;
+            ring = Look.FxQuad("TeamRing", transform, Look.Fx(Look.FxShape.Ring, c, false, false), true);
+            ring.transform.localPosition = new Vector3(0, 0.05f, 0);
+            ring.transform.localScale = new Vector3(1.3f, 1.3f, 1);
         }
 
         void SetLocomotion(Anim a)

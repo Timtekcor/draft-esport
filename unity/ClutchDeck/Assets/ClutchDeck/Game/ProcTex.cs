@@ -103,6 +103,14 @@ namespace ClutchDeck.Game
                 foreach (var m in r.sharedMaterials)
                 {
                     if (m == null || !done.Add(m)) continue;
+                    if (m.name.ToLowerInvariant().Contains("plant"))
+                    {   // bomb-site zone: painted paving instead of a flat saturated block of colour
+                        var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
+                        float g = c.grayscale; var soft = Color.Lerp(new Color(g, g, g), c, 0.5f) * 0.85f; soft.a = 1;
+                        m.SetColor("_BaseColor", soft); m.SetColor("_Color", soft);
+                        var pv = Make("paving", Paving, 4f); m.SetTexture("_BaseMap", pv.Item1); m.SetTexture("_MainTex", pv.Item1);
+                        continue;
+                    }
                     var t = For(m.name);
                     if (t == null) continue;
                     m.SetTexture("_BaseMap", t.Value.albedo); m.SetTexture("_MainTex", t.Value.albedo);

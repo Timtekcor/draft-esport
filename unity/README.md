@@ -81,3 +81,7 @@ Pièges connus (corrigés) : le FBX personnage regarde -Z dans Unity (modèle to
 - Banc de compilation du conteneur : UnityEngine + UnityEngine.UI 2020.3 de NuGet, avec des façades de modules générées.
 
 `-autoplay` : crée un club de test (sans toucher la sauvegarde), ouvre le pack de départ puis un pack Or avec walkout, passe par l'équipe et le hub, joue un match court et finit sur l'écran de récompense.
+
+Test souris : `ClutchDeck.exe -uitest` crée un club jetable (jamais sauvegardé), clique sur la tuile PACKS du hub avec une souris virtuelle de l'Input System et écrit `UITEST OK` dans `Player.log` (`uitest.png` à côté de l'exe).
+
+Effets : fumées, flammes, anneaux d'équipe, flash et explosion passent par `Shaders/SoftFx.shader` (sprites procéduraux transparents, mélange fixe : aucune variante perdue au build).

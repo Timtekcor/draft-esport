@@ -65,12 +65,19 @@ namespace ClutchDeck.Game
 
         public bool Autoplay => autoplay;
         public void AutoShotNow(string name) => Shot(name);
+        /** ScreenCapture grabs the frame at its end: keep the screen unchanged until then. */
+        public System.Collections.IEnumerator ShotDone() { yield return new WaitForEndOfFrame(); yield return null; }
         public void MenuCamera(bool on) { if (on && Phase != Phase.Menu) Phase = Phase.Menu; }
 
         System.Collections.IEnumerator BootMeta()
         {
             yield return Portraits.Build(transform);
             if (autoplay) { yield return AutoplayRun(); yield break; }
+            if (Environment.GetCommandLineArgs().Contains("-uitest"))
+            {   // TEMP mouse test: throwaway club, straight to the hub, never saved
+                Meta.I.NoSave = true; Meta.I.AutoCreate("Test souris"); Meta.I.Club.AutoFill(); Meta.I.Show();
+                yield return UiMouseTest.Run(); yield break;
+            }
             Meta.I.Show();
         }
 
@@ -78,16 +85,16 @@ namespace ClutchDeck.Game
         System.Collections.IEnumerator AutoplayRun()
         {
             var m = Meta.I;
-            m.Show(); yield return Ui.Wait(1.2f); Shot("accueil");
+            m.Show(); yield return Ui.Wait(1.2f); Shot("accueil"); yield return ShotDone();
             m.AutoCreate("Autoplay FC");
             bool done = false;
             m.OpenPack(PackKind.Starter, () => done = true);
             while (!done) yield return null;
-            m.Club.AutoFill(); m.Team(true); yield return Ui.Wait(1.0f); Shot("equipe");
+            m.Club.AutoFill(); m.Team(true); yield return Ui.Wait(1.0f); Shot("equipe"); yield return ShotDone();
             m.Club.Credits += 7500; done = false;
             m.OpenPack(PackKind.Or, () => done = true);
             while (!done) yield return null;
-            m.Hub(); yield return Ui.Wait(1.2f); Shot("hub");
+            m.Hub(); yield return Ui.Wait(1.2f); Shot("hub"); yield return ShotDone();
             m.Hide();
             StartClubMatch(m.Club, 12345u, 2);
         }

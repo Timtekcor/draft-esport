@@ -155,10 +155,15 @@ namespace ClutchDeck.Game
     /** Slight scale-up on hover for buttons and cards. */
     public sealed class HoverPop : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
-        public float Scale = 1.04f; float target = 1, cur = 1;
+        public float Scale = 1.04f; float target = 1, cur = 1; Vector3 baseScale; bool init;
         public void OnPointerEnter(PointerEventData e) { target = Scale; }
         public void OnPointerExit(PointerEventData e) { target = 1; }
-        void Update() { cur = Mathf.MoveTowards(cur, target, Time.unscaledDeltaTime * 1.2f); transform.localScale = Vector3.one * cur; }
+        void Update()
+        {   // relative to the scale the element was given (cards are placed scaled down)
+            if (!init) { baseScale = transform.localScale; init = true; }
+            if (Mathf.Approximately(cur, target)) return;
+            cur = Mathf.MoveTowards(cur, target, Time.unscaledDeltaTime * 1.2f); transform.localScale = baseScale * cur;
+        }
     }
 
     /** Spins a RectTransform (light rays behind a card). */

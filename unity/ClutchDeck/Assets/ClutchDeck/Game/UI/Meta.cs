@@ -35,7 +35,7 @@ namespace ClutchDeck.Game
 
         RectTransform NewScreen(string name, bool dim = true)
         {
-            Screen = name;
+            Screen = name; Debug.Log("[ClutchDeck] screen " + name);
             if (screen != null) Destroy(screen.gameObject);
             screen = Ui.Stretch(root, name);
             if (dim)
@@ -152,10 +152,11 @@ namespace ClutchDeck.Game
 
         void RewardPopup(string[] lines)
         {
-            var p = Ui.Node(screen, "Reward", 560, 300, 800, 120 + lines.Length * 56); Ui.Panel(p, new Color(0.06f, 0.07f, 0.1f, 0.97f));
+            var modal = Ui.Stretch(screen, "RewardShade"); modal.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.6f);
+            var p = Ui.Node(modal, "Reward", 560, 300, 800, 150 + lines.Length * 56); Ui.Panel(p, new Color(0.06f, 0.07f, 0.1f, 1f));
             var top = Ui.Child(p, "Top", 0, 0, 800, 8); top.gameObject.AddComponent<Image>().color = Ui.Accent;
             for (int i = 0; i < lines.Length; i++) Ui.Label(p, lines[i], 30, 30 + i * 56, 740, 50, i == 0 ? 36 : 26, TextAnchor.MiddleCenter, i == 1 ? Ui.Accent : Ui.Text);
-            Ui.Button(p, "<b>CONTINUER</b>", 270, 40 + lines.Length * 56, 260, 64, () => Destroy(p.gameObject), new Color(0.55f, 0.36f, 0.06f), 24);
+            Ui.Button(p, "<b>CONTINUER</b>", 270, 60 + lines.Length * 56, 260, 64, () => Destroy(modal.gameObject), new Color(0.55f, 0.36f, 0.06f), 24);
             Ui.Run(Ui.Tween(0.35f, k => p.localScale = Vector3.one * Ui.EaseBack(k)));
         }
 
@@ -260,6 +261,7 @@ namespace ClutchDeck.Game
             Ui.Button(s, "<b>CONTINUER</b>", 810, 900, 300, 76, () => cont = true, new Color(0.55f, 0.36f, 0.06f), 28);
             float t = 0; while (!cont && !(Game.I.Autoplay && t > 1.5f)) { t += Time.unscaledDeltaTime; yield return null; }
             Game.I.AutoShotNow("pack_" + kind);
+            if (Game.I.Autoplay) yield return Game.I.ShotDone();
             done?.Invoke();
         }
 
