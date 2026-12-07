@@ -39,7 +39,7 @@ namespace ClutchDeck.Game
             label = new GUIStyle(GUI.skin.label) { fontSize = fs, richText = true, wordWrap = false, alignment = TextAnchor.MiddleLeft };
             label.normal.textColor = Color.white;
             title = new GUIStyle(label) { fontSize = Mathf.RoundToInt(40 * S), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            button = new GUIStyle(GUI.skin.button) { fontSize = fs, richText = true, wordWrap = true };
+            button = new GUIStyle(GUI.skin.button) { fontSize = fs, richText = true, wordWrap = true, clipping = TextClipping.Clip };
             button.normal.background = Tex(Panel2); button.hover.background = Tex(new Color(0.22f, 0.24f, 0.3f, 0.95f)); button.active.background = Tex(new Color(0.35f, 0.3f, 0.15f, 1));
             button.normal.textColor = button.hover.textColor = button.active.textColor = Color.white;
             button.padding = new RectOffset(8, 8, 6, 6);
@@ -73,7 +73,7 @@ namespace ClutchDeck.Game
                 case Phase.Menu: DrawMenu(); return;
                 case Phase.End: DrawEnd(); return;
             }
-            DrawLabels();
+            if (Phase != Phase.PreRound) DrawLabels();   // at spawn the ten tags pile up on each other
             DrawScoreboard();
             DrawRadar();
             DrawKillFeed();
@@ -82,7 +82,7 @@ namespace ClutchDeck.Game
             if (Phase == Phase.Live) DrawDecision();
             if (Phase == Phase.PreRound) DrawPreRound();
             if (Phase == Phase.PostRound) DrawPostRound();
-            DrawControls();
+            if (Phase != Phase.PreRound || Spectator && !autoplay) DrawControls();
         }
 
         void Keys()
@@ -104,8 +104,9 @@ namespace ClutchDeck.Game
         {
             Box(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.35f));
             float cx = SW / 2;
+            Box(R(cx - 560, 50, 1120, 720), new Color(0.03f, 0.035f, 0.05f, 0.82f));
             Text(R(cx - 400, 70, 800, 70), "CLUTCHDECK", 64, TextAnchor.MiddleCenter, Gold, true);
-            Text(R(cx - 400, 140, 800, 34), "Slice 0.3  ·  Citadelle  ·  match commenté", 22, TextAnchor.MiddleCenter, Dim);
+            Text(R(cx - 400, 140, 800, 34), "Slice 0.3  ·  Citadelle  ·  match commenté", 22, TextAnchor.MiddleCenter, new Color(0.8f, 0.82f, 0.86f));
             var names = MatchFlow.TeamNames;
             Text(R(cx - 520, 210, 500, 30), "Ton club", 22, TextAnchor.MiddleLeft, Gold, true);
             Text(R(cx + 20, 210, 500, 30), "Adversaire", 22, TextAnchor.MiddleLeft, Gold, true);
@@ -116,11 +117,11 @@ namespace ClutchDeck.Game
                 if (Btn(R(cx + 20 + xo, y, 240, 50), names[i], menuOpp == i) && i != menuTeam) menuOpp = i;
             }
             float y2 = 250 + ((names.Length + 1) / 2) * 58 + 20;
-            if (Btn(R(cx - 520, y2, 240, 50), "Format court (premier à 7)", !menuLong)) menuLong = false;
-            if (Btn(R(cx - 270, y2, 240, 50), "Format complet (premier à 13)", menuLong)) menuLong = true;
+            if (Btn(R(cx - 520, y2, 240, 50), "Format court (7 rounds)", !menuLong)) menuLong = false;
+            if (Btn(R(cx - 270, y2, 240, 50), "Format complet (13)", menuLong)) menuLong = true;
             if (Btn(R(cx + 20, y2, 240, 50), Spectator ? "Mode spectateur : oui" : "Mode spectateur : non", Spectator)) Spectator = !Spectator;
             if (Btn(R(cx - 200, y2 + 90, 400, 70), "<b>LANCER LE MATCH</b>")) StartMatch(names[menuTeam], names[menuOpp], menuLong ? 12 : 6);
-            Text(R(cx - 500, y2 + 180, 1000, 60), "Tu es le staff de ton club : avant chaque round, choisis l'achat et la stratégie. Pendant le round, l'IGL te demande les appels importants.\nEspace : pause   ·   1/2/3 : vitesse   ·   C : caméra   ·   Tab : suivre un joueur", 17, TextAnchor.UpperCenter, Dim, false, true);
+            Text(R(cx - 500, y2 + 180, 1000, 60), "Tu es le staff de ton club : avant chaque round, choisis l'achat et la stratégie. Pendant le round, l'IGL te demande les appels importants.\nEspace : pause   ·   1/2/3 : vitesse   ·   C : caméra   ·   Tab : suivre un joueur", 17, TextAnchor.UpperCenter, new Color(0.8f, 0.82f, 0.86f), false, true);
         }
 
         // ---------- top scoreboard
@@ -138,11 +139,12 @@ namespace ClutchDeck.Game
                 Text(R(left ? cx - 150 : cx + 70, 12, 80, 64), $"<b>{Flow.Score[s]}</b>", 40, TextAnchor.MiddleCenter, Color.white);
             }
             string clock; Color cc = Color.white;
-            if (Phase == Phase.Live && planted) { float left = Mathf.Max(0, 40f - (SimT - PlantT())); clock = $"BOMBE {left:0.0}"; cc = Red; }
+            string sub = $"Round {Mathf.Min(Flow.Round + 1, 99)}"; Color sc = Dim;
+            if (Phase == Phase.Live && planted) { float left = Mathf.Max(0, 40f - (SimT - PlantT())); clock = $"{left:0.0}"; cc = Red; sub = "BOMBE POSÉE"; sc = Red; }
             else if (Phase == Phase.Live) { float left = Mathf.Max(0, (float)Round3.ROUND_TIME - SimT); clock = $"{(int)left / 60}:{(int)left % 60:00}"; }
             else clock = Phase == Phase.PreRound ? "ACHATS" : "FIN";
             Text(R(cx - 70, 14, 140, 36), $"<b>{clock}</b>", 26, TextAnchor.MiddleCenter, cc);
-            Text(R(cx - 70, 48, 140, 24), $"Round {Mathf.Min(Flow.Round + 1, 99)}", 15, TextAnchor.MiddleCenter, Dim);
+            Text(R(cx - 70, 48, 140, 24), sub, 15, TextAnchor.MiddleCenter, sc, sc == Red);
         }
         float PlantT() { foreach (var e in pb.Events) if (e.Type == EvType.plant && e.T <= SimT) return (float)e.T; return SimT; }
 
@@ -178,7 +180,7 @@ namespace ClutchDeck.Game
                 var (time, e) = killFeed[i];
                 if (Time.time - time > 7f) continue;
                 string k = Flow.Teams[(int)e.KillerTeam].Players[e.KillerIdx].Pseudo, v = Flow.Teams[(int)e.VictimTeam].Players[e.VictimIdx].Pseudo;
-                string extra = (e.Trade ? "  <color=#9fd>échange</color>" : "") + (e.Flashed ? "  <color=#ffe>aveuglé</color>" : "") + (string.IsNullOrEmpty(e.Through) ? "" : "  <color=#ccc>à travers la fumée</color>");
+                string extra = (e.Trade ? "  <color=#9fd>échange</color>" : "") + (e.Flashed ? "  <color=#ffe>aveuglé</color>" : "") + (string.IsNullOrEmpty(e.Through) ? "" : $"  <color=#999>· {e.Through}</color>");
                 string s = $"<color={Hex(SideColor(e.KillerTeam))}><b>{k}</b></color>  <color=#bbb>[{WeaponName(e.Weapon)}]</color>  <color={Hex(SideColor(e.VictimTeam))}>{v}</color>{extra}";
                 float w = 470;
                 Box(R(SW - w - 14, y, w, 32), Panel);
@@ -201,9 +203,9 @@ namespace ClutchDeck.Game
                 {
                     var a = actors[s * 5 + i]; bool alive = a == null || a.Alive || Phase == Phase.PreRound;
                     float y = y0 + 34 + i * 40;
-                    Box(R(x, y, w, 38), alive ? Panel : new Color(0.25f, 0.05f, 0.05f, 0.7f));
+                    Box(R(x, y, w, 38), alive ? Panel : new Color(0.16f, 0.07f, 0.07f, 0.88f));
                     string wpn = Phase == Phase.PreRound ? "" : (loadouts != null ? WeaponName(loadouts[s][i].Weapon) : "");
-                    string nick = alive ? $"<b>{t.Players[i].Pseudo}</b>" : $"<color=#888>{t.Players[i].Pseudo}</color>";
+                    string nick = alive ? $"<b>{t.Players[i].Pseudo}</b>" : $"<color=#d9a0a0>× {t.Players[i].Pseudo}</color>";
                     string role = t.Players[i].Role.ToString();
                     string info = $"{nick} <size={Mathf.RoundToInt(13 * S)}><color=#999>{role}</color></size>";
                     string stats = $"<color=#ccc>{wpn}</color>   {t.Kills[i]}/{t.Deaths[i]}   <color=#8d8>${t.Money[i]}</color>";
@@ -270,8 +272,8 @@ namespace ClutchDeck.Game
         void DrawPreRound()
         {
             float cx = SW / 2;
-            Text(R(cx - 400, 100, 800, 50), $"<b>ROUND {Flow.Round + 1}</b>" + (Flow.IsPistol ? "  ·  pistolet" : ""), 34, TextAnchor.MiddleCenter);
-            if (Spectator) return;
+            Text(R(cx - 400, 104, 800, 50), $"<b>ROUND {Flow.Round + 1}</b>" + (Flow.IsPistol ? "  ·  pistolet" : ""), 30, TextAnchor.MiddleCenter);
+            if (Spectator && !autoplay) return;   // autoplay shows the staff panel (AI picks) for the screenshots
             Side me = Flow.Human; bool ct = me == Flow.CtSide;
             float w = 900, x = cx - w / 2, y = 160;
             Box(R(x, y, w, 610), new Color(0.05f, 0.05f, 0.07f, 0.9f));
@@ -331,8 +333,8 @@ namespace ClutchDeck.Game
             for (int i = 0; i < 3; i++) if (Btn(R(cx - 230 + i * 54, y, 50, 32), sp[i], Mathf.Approximately(Speed, v[i]))) Speed = v[i];
             if (Btn(R(cx - 64, y, 90, 32), Paused ? "Reprendre" : "Pause", Paused)) Paused = !Paused;
             string[] cm = { "Réalisateur", "Vue carte", "Joueur" };
-            if (Btn(R(cx + 32, y, 130, 32), "Caméra : " + cm[(int)cam.Mode])) { cam.Mode = (CamMode)(((int)cam.Mode + 1) % 3); }
-            if (cam.Mode == CamMode.Follow && Btn(R(cx + 166, y, 60, 32), "Suivant")) followIdx = NextAlive(followIdx);
+            if (Btn(R(cx + 32, y, 196, 32), "Caméra : " + cm[(int)cam.Mode])) { cam.Mode = (CamMode)(((int)cam.Mode + 1) % 3); }
+            if (cam.Mode == CamMode.Follow && Btn(R(cx + 232, y, 90, 32), "Suivant")) followIdx = NextAlive(followIdx);
         }
 
         void DrawLabels()
@@ -344,8 +346,10 @@ namespace ClutchDeck.Game
                 var sp = c.WorldToScreenPoint(a.LabelPos);
                 if (sp.z < 0) continue;
                 float w = 120 * S, h = 22 * S; var r = new Rect(sp.x - w / 2, Screen.height - sp.y - h, w, h);
-                Text(new Rect(r.x + 1, r.y + 1, r.width, r.height), $"<b>{a.Nick}</b>", 15, TextAnchor.MiddleCenter, new Color(0, 0, 0, 0.8f));
-                Text(r, $"<b>{a.Nick}</b>", 15, TextAnchor.MiddleCenter, a.TeamColor);
+                // dark tag with a team-colour bar: readable on any floor colour
+                float tw = (a.Nick.Length * 9 + 16) * S; var tag = new Rect(sp.x - tw / 2, r.y, tw, h);
+                Box(tag, new Color(0.04f, 0.05f, 0.07f, 0.78f)); Box(new Rect(tag.x, tag.yMax - 3 * S, tag.width, 3 * S), a.TeamColor);
+                Text(tag, $"<b>{a.Nick}</b>", 14, TextAnchor.MiddleCenter, Color.white);
             }
         }
     }

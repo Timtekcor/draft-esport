@@ -37,6 +37,7 @@ namespace ClutchDeck.Game.Editor
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;
+            PlayerSettings.runInBackground = true;
             AssetDatabase.SaveAssets();
             Debug.Log("[ClutchDeck] setup done");
         }
@@ -79,6 +80,16 @@ namespace ClutchDeck.Game.Editor
                 }
                 asset = UniversalRenderPipelineAsset.Create(rd);
                 AssetDatabase.CreateAsset(asset, assetPath);
+            }
+            // A renderer made by CreateInstance has no PostProcessData: without it URP silently skips tonemapping, bloom and vignette.
+            var rdata = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Dir + "/Settings/ClutchDeck_Renderer.asset");
+            if (rdata != null && rdata.postProcessData == null)
+            {
+                var ppd = AssetDatabase.LoadAssetAtPath<PostProcessData>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset")
+                    ?? AssetDatabase.FindAssets("t:PostProcessData", new[] { "Packages/com.unity.render-pipelines.universal" })
+                        .Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<PostProcessData>).FirstOrDefault(p => p != null);
+                if (ppd != null) { rdata.postProcessData = ppd; EditorUtility.SetDirty(rdata); }
+                else Debug.LogWarning("[ClutchDeck] PostProcessData not found: no post-processing");
             }
             asset.shadowDistance = 140f; asset.shadowCascadeCount = 2; asset.supportsHDR = true; asset.msaaSampleCount = 4;
             asset.supportsCameraDepthTexture = true;

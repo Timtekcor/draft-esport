@@ -39,6 +39,9 @@ namespace ClutchDeck.Game
             [Anim.Death] = new[] { "Death", "Die" },
         };
 
+        /** Yaw applied to the character FBX so it faces the actor's forward (+Z). */
+        public const float ModelYaw = 180f;
+
         static AnimationClip Find(AnimationClip[] clips, string[] keys)
         {
             foreach (var k in keys)
@@ -55,7 +58,11 @@ namespace ClutchDeck.Game
             string res = attacker ? "ClutchDeck/Characters/corsaires" : "ClutchDeck/Characters/sentinelles";
             var prefab = Resources.Load<GameObject>(res);
             GameObject go;
-            if (prefab != null) go = Instantiate(prefab, parent);
+            if (prefab != null)
+            {   // the Blender export faces -Z in Unity: turn the model inside a root that faces +Z like every other object
+                go = new GameObject(); go.transform.SetParent(parent, false);
+                var model = Instantiate(prefab, go.transform, false); model.transform.localRotation = Quaternion.Euler(0, ModelYaw, 0);
+            }
             else
             {   // capsule placeholder if the character FBX is missing
                 go = new GameObject(); go.transform.SetParent(parent, false);
@@ -127,18 +134,23 @@ namespace ClutchDeck.Game
             foreach (var t in weaponGo.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("SOCKET_Muzzle")) Muzzle = t;
         }
 
-        void ApplyCharacterShader()
+        void ApplyCharacterShader() => ApplyCharacterShader(gameObject, TeamColor);
+
+        /** Swaps the imported Lit materials for the vertex-AO character shader, keeping each material's texture. */
+        public static void ApplyCharacterShader(GameObject root, Color team)
         {
             var tmpl = Look.CharTemplate;
-            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                if (tmpl == null || !(r is SkinnedMeshRenderer smr) || smr.sharedMesh == null || smr.sharedMesh.colors32.Length == 0) continue;
+                // no colors32 check here: the mesh is not readable in a player build (every character mesh carries the baked AO layer)
+                if (tmpl == null || !(r is SkinnedMeshRenderer smr) || smr.sharedMesh == null) continue;
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                 {
                     var m = new Material(tmpl);
                     if (mats[i] != null) { var tex = mats[i].mainTexture; if (tex != null) m.SetTexture("_BaseMap", tex); }
+                    m.SetColor("_RimColor", team); m.SetFloat("_Rim", 0.5f);
                     mats[i] = m;
                 }
                 r.sharedMaterials = mats;
