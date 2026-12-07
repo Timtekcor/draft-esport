@@ -17,6 +17,32 @@ namespace ClutchDeck.Game
         public static Material LitTemplate => Template(ref litT, "Lit", "Universal Render Pipeline/Lit", "Standard");
         public static Material UnlitTemplate => Template(ref unlitT, "Unlit", "Universal Render Pipeline/Unlit", "Unlit/Color");
         public static Material CharTemplate => Template(ref charT, "CharacterAO", "ClutchDeck/CharacterAO");
+        static Material fxT;
+        public static Material FxTemplate => Template(ref fxT, "SoftFx", "ClutchDeck/SoftFx");
+
+        public enum FxShape { Smoke = 0, Flame = 1, Ring = 2, Scorch = 3, Glow = 4, Beam = 5 }
+        /** Soft transparent effect material (see Shaders/SoftFx.shader). */
+        public static Material Fx(FxShape shape, Color c, bool additive, bool billboard)
+        {
+            if (FxTemplate == null) return Unlit(c, true);
+            var m = new Material(FxTemplate);
+            m.SetColor("_Color", c); m.SetFloat("_Shape", (float)shape); m.SetFloat("_Billboard", billboard ? 1 : 0);
+            m.SetFloat("_SrcBlend", additive ? 1 : 5); m.SetFloat("_DstBlend", additive ? 1 : 10);
+            return m;
+        }
+
+        static Mesh quad;
+        /** A unit quad (XY plane, -0.5..0.5, uv 0..1) for effects; flat on the ground when rotated 90 degrees on X. */
+        public static GameObject FxQuad(string name, Transform parent, Material m, bool flat)
+        {
+            if (quad == null) { var tmp = GameObject.CreatePrimitive(PrimitiveType.Quad); quad = tmp.GetComponent<MeshFilter>().sharedMesh; Object.Destroy(tmp); }
+            var go = new GameObject(name); go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = quad;
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = m;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            if (flat) go.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            return go;
+        }
 
         public static Material Lit(Color c, float smooth = 0.15f, float metal = 0f)
         {

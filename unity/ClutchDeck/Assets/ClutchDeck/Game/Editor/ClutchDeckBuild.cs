@@ -27,6 +27,11 @@ namespace ClutchDeck.Game.Editor
             Template("Lit", "Universal Render Pipeline/Lit", "Standard");
             Template("Unlit", "Universal Render Pipeline/Unlit", "Unlit/Color");
             Template("CharacterAO", "ClutchDeck/CharacterAO", null);
+            Template("SoftFx", "ClutchDeck/SoftFx", null);     // smoke, flames, rings, glows (fixed blend: no variant lost in the build)
+            Template("LitNormal", "Universal Render Pipeline/Lit", "Standard");   // keeps the _NORMALMAP variant in the build (ProcTex relief)
+            var ln = AssetDatabase.LoadAssetAtPath<Material>($"{Dir}/Resources/ClutchDeck/Mat/LitNormal.mat");
+            if (ln != null) { ln.EnableKeyword("_NORMALMAP"); EditorUtility.SetDirty(ln); }
+            ClutchDeckSurfaces.Setup();   // CC0 scanned surfaces and HDRI sky, when clutchdeck-assets/cc0 is present
             if (!File.Exists(Scene))
             {
                 var sc = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -91,9 +96,25 @@ namespace ClutchDeck.Game.Editor
                 if (ppd != null) { rdata.postProcessData = ppd; EditorUtility.SetDirty(rdata); }
                 else Debug.LogWarning("[ClutchDeck] PostProcessData not found: no post-processing");
             }
-            asset.shadowDistance = 140f; asset.shadowCascadeCount = 2; asset.supportsHDR = true; asset.msaaSampleCount = 4;
+            asset.shadowDistance = 160f; asset.shadowCascadeCount = 4; asset.supportsHDR = true; asset.msaaSampleCount = 4;
             asset.supportsCameraDepthTexture = true;
             EditorUtility.SetDirty(asset);
+            // Realism pass: 4096 shadow map, soft high-quality shadows (no public setters: serialized fields)
+            var so = new SerializedObject(asset);
+            void SetI(string p, int v) { var sp = so.FindProperty(p); if (sp != null) sp.intValue = v; else Debug.LogWarning("[ClutchDeck] no " + p); }
+            SetI("m_MainLightShadowmapResolution", 4096); SetI("m_SoftShadowsSupported", 1); SetI("m_SoftShadowQuality", 3);
+            var c4 = so.FindProperty("m_Cascade4Split"); if (c4 != null) c4.vector3Value = new Vector3(0.05f, 0.15f, 0.4f);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            // Stronger, wider ambient occlusion (contact shadows in corners and at the foot of walls)
+            if (rdata != null)
+                foreach (var f in rdata.rendererFeatures)
+                {
+                    if (f == null || !f.GetType().Name.Contains("AmbientOcclusion")) continue;
+                    var fs = new SerializedObject(f);
+                    void SetF(string p, float v) { var sp = fs.FindProperty("m_Settings." + p); if (sp == null) return; if (sp.propertyType == SerializedPropertyType.Float) sp.floatValue = v; else sp.intValue = (int)v; }
+                    SetF("Intensity", 4f); SetF("DirectLightingStrength", 0.35f); SetF("Radius", 0.3f); SetF("Samples", 0); // 0 = High
+                    fs.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(f);
+                }
             GraphicsSettings.defaultRenderPipeline = asset;
             for (int i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i, false); QualitySettings.renderPipeline = asset; }
             Debug.Log("[ClutchDeck] URP pipeline set");

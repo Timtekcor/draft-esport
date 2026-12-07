@@ -47,6 +47,8 @@ COLORS = {  # stylized, readable palette (linear RGB), roughness
     "plasterWarm": ((0.80, 0.68, 0.52), 0.9), "plasterOchre": ((0.78, 0.55, 0.30), 0.9), "plasterCool": ((0.70, 0.70, 0.68), 0.9),
     "concrete": ((0.52, 0.55, 0.56), 0.9), "tunnelStone": ((0.30, 0.27, 0.25), 0.95),
     "wood": ((0.45, 0.28, 0.14), 0.8), "woodDark": ((0.30, 0.18, 0.09), 0.8), "metal": ((0.25, 0.27, 0.28), 0.45),
+    "building": ((0.66, 0.58, 0.48), 0.9), "buildingB": ((0.56, 0.52, 0.48), 0.9), "buildingC": ((0.72, 0.62, 0.46), 0.9), "roof": ((0.30, 0.20, 0.16), 0.85),
+    "glass": ((0.05, 0.07, 0.09), 0.15), "frame": ((0.22, 0.15, 0.10), 0.7), "lamp": ((1.0, 0.75, 0.45), 0.4), "awning": ((0.55, 0.16, 0.10), 0.9), "awningB": ((0.12, 0.30, 0.42), 0.9),
     "plantA": ((0.85, 0.35, 0.12), 0.7), "plantB": ((0.12, 0.45, 0.80), 0.7), "ground": ((0.18, 0.16, 0.13), 1.0), "trim": ((0.40, 0.30, 0.22), 0.8),
 }
 MATS = {}
@@ -61,6 +63,11 @@ def mat(name):
     bsdf.inputs["Roughness"].default_value = rough
     if name == "metal":
         bsdf.inputs["Metallic"].default_value = 0.8
+    if name == "lamp":
+        key = "Emission Color" if "Emission Color" in bsdf.inputs else "Emission"
+        bsdf.inputs[key].default_value = (1.0, 0.72, 0.4, 1.0)
+        if "Emission Strength" in bsdf.inputs:
+            bsdf.inputs["Emission Strength"].default_value = 6.0
     MATS[name] = m
     return m
 
@@ -79,6 +86,16 @@ def box(name, x0, y0, x1, y1, z0, z1, material, bevel=0.04, parent=None):
         v.co.x = ax + (v.co.x + 0.5) * (bx - ax)
         v.co.y = ay + (v.co.y + 0.5) * (by - ay)
         v.co.z = z0 + (v.co.z + 0.5) * (z1 - z0)
+    # world-space box projection UVs (1 UV unit = 2 m) so tiling textures line up across blocks
+    uv = bm.loops.layers.uv.new("UVMap")
+    bm.normal_update()
+    for f in bm.faces:
+        n = f.normal
+        ax_ = max(range(3), key=lambda k: abs(n[k]))
+        for lp in f.loops:
+            co = lp.vert.co
+            u, v = (co.y, co.z) if ax_ == 0 else (co.x, co.z) if ax_ == 1 else (co.x, co.y)
+            lp[uv].uv = (u / 2.0, v / 2.0)
     bm.to_mesh(me)
     bm.free()
     ob = bpy.data.objects.new(name, me)
@@ -190,9 +207,110 @@ for site, r in L["plant"].items():
     t.data.materials.append(mat("plant" + site))
     bpy.ops.object.convert(target="MESH")
 
+
+# ---------- environment detail: plinths, windows, lamps, awnings, town blocks behind the walls
+bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection.children[collection("Detail").name]
+wall_rects = []
+for th, cells in wall_cells.items():
+    wall_rects += [(th, r) for r in greedy(cells)]
+def faces_open(x0, y0, x1, y1):
+    """sides of a wall rect that touch the playable space: list of (dx, dy)"""
+    out = []
+    if any(is_open(x, y0 - 1) for x in range(x0, x1)): out.append((0, -1))
+    if any(is_open(x, y1) for x in range(x0, x1)): out.append((0, 1))
+    if any(is_open(x0 - 1, y) for y in range(y0, y1)): out.append((-1, 0))
+    if any(is_open(x1, y) for y in range(y0, y1)): out.append((1, 0))
+    return out
+k = 0
+for th, (x0, y0, x1, y1) in wall_rects:
+    # plinth: darker base band all around
+    box(f"DET_plinth_{k}", x0 - 0.06, y0 - 0.06, x1 + 0.06, y1 + 0.06, -0.3, 0.55, "trim", bevel=0.02)
+    length = max(x1 - x0, y1 - y0)
+    if th == "tunnelStone" or length < 5:
+        k += 1; continue
+    for (dx, dy) in faces_open(x0, y0, x1, y1):
+        horizontal = dy != 0
+        span = (x0, x1) if horizontal else (y0, y1)
+        for c in range(span[0] + 2, span[1] - 2, 5):
+            if horizontal:
+                fy = y0 - 0.1 if dy < 0 else y1
+                box(f"DET_win_{k}_{c}", c, fy, c + 1.4, fy + 0.1, 2.3, 3.7, "frame", bevel=0.01)
+                box(f"DET_glass_{k}_{c}", c + 0.12, fy - 0.01, c + 1.28, fy + 0.11, 2.42, 3.58, "glass", bevel=0.0)
+                if (c + k) % 3 == 0:
+                    box(f"DET_lamp_{k}_{c}", c + 2.4, fy - 0.15 if dy < 0 else fy, c + 2.7, fy + 0.15 if dy < 0 else fy + 0.25, 3.0, 3.35, "lamp", bevel=0.01)
+            else:
+                fx = x0 - 0.1 if dx < 0 else x1
+                box(f"DET_win_{k}_{c}", fx, c, fx + 0.1, c + 1.4, 2.3, 3.7, "frame", bevel=0.01)
+                box(f"DET_glass_{k}_{c}", fx - 0.01, c + 0.12, fx + 0.11, c + 1.28, 2.42, 3.58, "glass", bevel=0.0)
+                if (c + k) % 3 == 0:
+                    box(f"DET_lamp_{k}_{c}", fx - 0.15 if dx < 0 else fx, c + 2.4, fx + 0.15 if dx < 0 else fx + 0.25, c + 2.7, 3.0, 3.35, "lamp", bevel=0.01)
+    k += 1
+# awnings over the three gates (above head height, never blocks a line of sight used by the sim at 1.6 m)
+for gi in range(0, min(len(walls), 6), 2):
+    a, b = walls[gi], walls[gi + 1]
+    if a[1] != b[1]:
+        continue
+    box(f"DET_awning_{gi}", a[0] - 1, a[1] - 1.2, b[0] + b[2] + 1, a[1], 3.3, 3.45, "awning" if gi % 4 == 0 else "awningB", bevel=0.02)
+# town blocks: closed cells away from the playable space become buildings 7-13 m high
+near = set()
+for (_, (x0, y0, x1, y1)) in wall_rects:
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            near.add((x, y))
+town = [(x, y) for y in range(-6, H + 6) for x in range(-6, W + 6)
+        if not is_open(x, y) and (x, y) not in near and not in_rects(x, y, boxes)
+        and not any(is_open(x + dx, y + dy) for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2))]
+def chunks(rects, m=9):
+    for (x0, y0, x1, y1) in rects:
+        for yy in range(y0, y1, m):
+            for xx in range(x0, x1, m):
+                yield (xx, yy, min(xx + m, x1), min(yy + m, y1))
+for i, (x0, y0, x1, y1) in enumerate(chunks(greedy(town))):
+    hsh = (x0 * 73856093 ^ y0 * 19349663) & 0xffff
+    h = 7.0 + (hsh % 7)
+    m_ = ("building", "buildingB", "buildingC")[hsh % 3]
+    box(f"TOWN_{i:03d}", x0, y0, x1, y1, -0.3, h, m_, bevel=0.06)
+    box(f"TOWN_{i:03d}_parapet", x0, y0, x1, y1, h, h + 0.35, "trim", bevel=0.03)
+    box(f"TOWN_{i:03d}_roof", x0 + 0.3, y0 + 0.3, x1 - 0.3, y1 - 0.3, h, h + 0.12, "roof", bevel=0.0)
+    if (x1 - x0) >= 4 and (y1 - y0) >= 4:
+        box(f"TOWN_{i:03d}_ac", x0 + 1, y0 + 1, x0 + 2.4, y0 + 2.2, h + 0.12, h + 1.0, "metal", bevel=0.03)
+        if hsh % 2:
+            box(f"TOWN_{i:03d}_chimney", x1 - 2, y1 - 2, x1 - 1.2, y1 - 1.2, h, h + 2.2, "plasterCool", bevel=0.03)
+    # window rows on the town facades
+    for fl in range(1, int(h // 3)):
+        z = fl * 3.0
+        for c in range(x0, x1 - 1, 3):
+            box(f"TOWN_{i:03d}_w{fl}_{c}", c + 0.6, y0 - 0.06, c + 1.8, y0 + 0.02, z, z + 1.4, "glass", bevel=0.0)
+            box(f"TOWN_{i:03d}_v{fl}_{c}", c + 0.6, y1 - 0.02, c + 1.8, y1 + 0.06, z, z + 1.4, "glass", bevel=0.0)
+
+# ---------- join small parts (fewer draw calls in Unity): one object per town building and per detailed wall
+import re
+def join_groups(pattern):
+    groups = {}
+    for ob in list(bpy.data.objects):
+        m = re.match(pattern, ob.name)
+        if m and ob.type == "MESH":
+            groups.setdefault(m.group(1), []).append(ob)
+    for key, obs in groups.items():
+        if len(obs) < 2:
+            continue
+        for ob in obs:
+            for md in list(ob.modifiers):
+                with bpy.context.temp_override(object=ob, active_object=ob):
+                    bpy.ops.object.modifier_apply(modifier=md.name)
+        with bpy.context.temp_override(active_object=obs[0], object=obs[0], selected_objects=obs, selected_editable_objects=obs):
+            bpy.ops.object.join()
+        obs[0].name = key
+join_groups(r"^(TOWN_\d+)")
+join_groups(r"^DET_(?:plinth|win|glass|lamp)_(\d+)")
+for ob in bpy.data.objects:
+    m = re.match(r"^(\d+)$", ob.name)
+    if m:
+        ob.name = "DET_" + m.group(1)
+
 # ---------- ground outside the playable space
 bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection.children[collection("Ground").name]
-box("GROUND", -10, -10, W + 10, H + 10, -0.6, -0.31, "ground", bevel=0.0)
+box("GROUND", -40, -40, W + 40, H + 40, -0.6, -0.31, "ground", bevel=0.0)
 
 # ---------- spawn markers for Unity (empties, not rendered)
 bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection.children[collection("Markers").name]

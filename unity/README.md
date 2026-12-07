@@ -69,3 +69,19 @@ Test automatique : `ClutchDeck.exe -autoplay` joue un match court en spectateur 
 Banc de rendu (sans lancer le jeu) : `Unity.exe -batchmode -quit -projectPath <ClutchDeck> -executeMethod ClutchDeck.Game.Editor.ClutchDeckDiag.Render -out lookdev.png -view front|close|side|top` rend les deux équipes dans 6 poses avec leurs armes (`-litonly` : sans le shader AO).
 
 Pièges connus (corrigés) : le FBX personnage regarde -Z dans Unity (modèle tourné de 180° dans `Actor`) ; le maillage n'est pas lisible dans le build (ne pas tester `colors32`) ; un renderer URP créé par script n'a pas de `PostProcessData` (assigné dans `SetupPipeline`).
+
+## Slice 0.4 : boucle Ultimate Team (`Game/Meta`, `Game/UI`)
+
+- `Meta/MyClub.cs` : club du joueur (cartes, cinq de départ, staff, crédits, saison contre les 7 autres clubs), sauvegarde JSON dans `persistentDataPath/club.json`.
+- `Meta/Packs.cs` : packs Départ, Bronze (750), Argent (2 500), Or (7 500), doublons revendus.
+- `UI/Ui.cs` : kit uGUI en code (canvas 1920x1080, panneaux arrondis, boutons, tweens). `UI/CardView.cs` : cartes FUT. `UI/Portraits.cs` : portraits rendus depuis les modèles 3D.
+- `UI/Meta.cs` : écrans accueil, hub, boutique, ouverture de packs avec walkout, équipe (chimie), collection, classement.
+- Match : mode temps forts (accéléré au calme, ralenti sur les kills, touche H), passer le round, temps mort (1 par mi-temps).
+- Carte : ville autour de la zone jouable, fenêtres, lampes, auvents (`art/citadelle/build_citadelle.py`), textures procédurales (`ProcTex.cs`), bâtiments masqués quand ils cachent l'action (`WorldMap.UpdateOcclusion`).
+- Banc de compilation du conteneur : UnityEngine + UnityEngine.UI 2020.3 de NuGet, avec des façades de modules générées.
+
+`-autoplay` : crée un club de test (sans toucher la sauvegarde), ouvre le pack de départ puis un pack Or avec walkout, passe par l'équipe et le hub, joue un match court et finit sur l'écran de récompense.
+
+Test souris : `ClutchDeck.exe -uitest` crée un club jetable (jamais sauvegardé), clique sur la tuile PACKS du hub avec une souris virtuelle de l'Input System et écrit `UITEST OK` dans `Player.log` (`uitest.png` à côté de l'exe).
+
+Effets : fumées, flammes, anneaux d'équipe, flash et explosion passent par `Shaders/SoftFx.shader` (sprites procéduraux transparents, mélange fixe : aucune variante perdue au build).

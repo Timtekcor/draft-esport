@@ -10,6 +10,7 @@ namespace ClutchDeck.Game
         public CamMode Mode = CamMode.Auto;
         public Vector3 WantFocus; public float WantDist = 26f, WantPitch = 52f, WantYaw;
         public float BaseYaw;
+        public Vector3 Focus => focus;
         Vector3 focus, focusVel; float dist = 40f, distVel, pitch = 60f, pitchVel, yaw, yawVel; bool init;
         public Camera Cam;
 

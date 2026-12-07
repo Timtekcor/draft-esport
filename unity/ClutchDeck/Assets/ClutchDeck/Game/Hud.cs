@@ -70,7 +70,7 @@ namespace ClutchDeck.Game
             Keys();
             switch (Phase)
             {
-                case Phase.Menu: DrawMenu(); return;
+                case Phase.Menu: return;   // club screens are uGUI (Meta)
                 case Phase.End: DrawEnd(); return;
             }
             if (Phase != Phase.PreRound) DrawLabels();   // at spawn the ten tags pile up on each other
@@ -93,9 +93,10 @@ namespace ClutchDeck.Game
                 case KeyCode.Space: Paused = !Paused; e.Use(); break;
                 case KeyCode.C: cam.Mode = (CamMode)(((int)cam.Mode + 1) % 3); e.Use(); break;
                 case KeyCode.Tab: cam.Mode = CamMode.Follow; followIdx = NextAlive(followIdx); e.Use(); break;
-                case KeyCode.Alpha1: Speed = 1; e.Use(); break;
-                case KeyCode.Alpha2: Speed = 2; e.Use(); break;
-                case KeyCode.Alpha3: Speed = 4; e.Use(); break;
+                case KeyCode.Alpha1: Speed = 1; Highlights = false; e.Use(); break;
+                case KeyCode.Alpha2: Speed = 2; Highlights = false; e.Use(); break;
+                case KeyCode.Alpha3: Speed = 4; Highlights = false; e.Use(); break;
+                case KeyCode.H: Highlights = !Highlights; e.Use(); break;
             }
         }
 
@@ -291,6 +292,8 @@ namespace ClutchDeck.Game
             else
                 foreach (var s in Data.TStrats) { if (Btn(R(x + 24, yy, w - 48, 46), $"<b>{s.Label}</b>{(s.Eco ? "  <color=#fc8>(jouable en éco)</color>" : "")}  <size={Mathf.RoundToInt(14 * S)}><color=#bbb>{s.Desc}</color></size>", tStratId == s.Id)) tStratId = s.Id; yy += 50; }
             if (Btn(R(cx - 170, y + 620, 340, 60), "<b>LANCER LE ROUND</b>")) LaunchRound();
+            if (Btn(R(cx + 190, y + 620, 260, 60), timeoutsLeft > 0 ? (BoostNext ? "<b>Temps mort pris</b>" : $"Temps mort ({timeoutsLeft})") : "Plus de temps mort", BoostNext) && !BoostNext) UseTimeout();
+            if (!BoostNext && timeoutsLeft > 0 && Flow.Teams[(int)Flow.Human].LossStreak >= 2) Text(R(cx + 190, y + 684, 260, 30), "<color=#fd8>Conseillé : série de défaites</color>", 15, TextAnchor.MiddleCenter);
         }
 
         void DrawPostRound()
@@ -322,15 +325,16 @@ namespace ClutchDeck.Game
                 Text(R(cx - 290, y, 580, 34), $"<b>{p.nick}</b> <color=#999>{p.team}</color>", 18);
                 Text(R(cx - 290, y, 580, 34), $"{p.k} / {p.d}", 18, TextAnchor.MiddleRight); y += 38;
             }
-            if (Btn(R(cx - 310, y + 20, 300, 60), "<b>REJOUER</b>")) StartMatch(Flow.Teams[0].Name, Flow.Teams[1].Name, Flow.Half);
-            if (Btn(R(cx + 10, y + 20, 300, 60), "<b>MENU</b>")) { Phase = Phase.Menu; foreach (var a in actors) if (a != null) Destroy(a.gameObject); fx.Clear(); }
+            if (Btn(R(cx - 150, y + 20, 300, 60), "<b>CONTINUER</b>")) FinishMatch();
         }
 
         void DrawControls()
         {
             float cx = SW / 2, y = 82;
             string[] sp = { "x1", "x2", "x4" }; float[] v = { 1, 2, 4 };
-            for (int i = 0; i < 3; i++) if (Btn(R(cx - 230 + i * 54, y, 50, 32), sp[i], Mathf.Approximately(Speed, v[i]))) Speed = v[i];
+            if (Btn(R(cx - 384, y, 150, 32), "Temps forts", Highlights)) Highlights = !Highlights;
+            for (int i = 0; i < 3; i++) if (Btn(R(cx - 230 + i * 54, y, 50, 32), sp[i], !Highlights && Mathf.Approximately(Speed, v[i]))) { Speed = v[i]; Highlights = false; }
+            if (Phase == Phase.Live && pb != null && pb.Decision == null && Btn(R(cx - 384, y + 36, 150, 32), Skipping ? "On avance..." : "Passer le round", Skipping)) Skipping = true;
             if (Btn(R(cx - 64, y, 90, 32), Paused ? "Reprendre" : "Pause", Paused)) Paused = !Paused;
             string[] cm = { "Réalisateur", "Vue carte", "Joueur" };
             if (Btn(R(cx + 32, y, 196, 32), "Caméra : " + cm[(int)cam.Mode])) { cam.Mode = (CamMode)(((int)cam.Mode + 1) % 3); }

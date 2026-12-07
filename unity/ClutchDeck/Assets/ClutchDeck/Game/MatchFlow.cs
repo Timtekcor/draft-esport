@@ -41,10 +41,24 @@ namespace ClutchDeck.Game
             ResetMoney();
         }
 
+        /** Club of the user (its own five + staff) against a league team. */
+        public MatchFlow(string myName, PlayerCard[] myFive, StaffCard[] myStaff, string opponent, int half, uint seed)
+        {
+            Half = half; Seed = seed; Rng = new Rng(seed);
+            Teams[0] = MakeTeam(myName, myFive, myStaff); Teams[1] = MakeTeam(opponent);
+            CtSide = Rng.Next() < 0.5 ? Side.A : Side.B;
+            ResetMoney();
+        }
+
         static TeamInfo MakeTeam(string name)
         {
             var ps = Club.Roles.Select(r => GameData.Players.Where(p => p.Team == name).OrderByDescending(p => p.Role == r ? 1 : 0).ThenByDescending(p => p.Ovr).First()).ToArray();
-            var ev = Club.Evaluate(ps, Club.Roles, new StaffCard[0]);
+            return MakeTeam(name, ps, new StaffCard[0]);
+        }
+
+        static TeamInfo MakeTeam(string name, PlayerCard[] ps, StaffCard[] staff)
+        {
+            var ev = Club.Evaluate(ps, Club.Roles, staff);
             double bonus = ev.EffectiveRating - ev.AvgSlotOvr;
             return new TeamInfo
             {
