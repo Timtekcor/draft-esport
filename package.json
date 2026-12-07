@@ -8,7 +8,8 @@
   "test": "vitest run",
   "validate:sim": "tsx tools/validate-sim.ts",
   "dev": "pnpm --filter @draft/web dev",
-  "build": "pnpm --filter @draft/web build"
+  "build": "pnpm --filter @draft/web build",
+  "validate:v2": "tsx tools/validate-v2.ts"
  },
  "devDependencies": {
   "typescript": "5.9.3",
