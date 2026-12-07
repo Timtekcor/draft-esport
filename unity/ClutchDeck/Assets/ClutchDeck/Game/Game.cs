@@ -56,8 +56,59 @@ namespace ClutchDeck.Game
             {
                 shotDir = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "autoplay");
                 Directory.CreateDirectory(shotDir);
-                Spectator = true; Speed = 4f;   // the menu is shown first, then the match starts (see Update)
+                Spectator = true; Speed = 4f; Highlights = false;   // club screens first, then a short match (see AutoplayRun)
             }
+            Ui.Init(this);
+            var meta = gameObject.AddComponent<Meta>(); meta.NoSave = autoplay;
+            StartCoroutine(BootMeta());
+        }
+
+        public bool Autoplay => autoplay;
+        public void AutoShotNow(string name) => Shot(name);
+        public void MenuCamera(bool on) { if (on && Phase != Phase.Menu) Phase = Phase.Menu; }
+
+        System.Collections.IEnumerator BootMeta()
+        {
+            yield return Portraits.Build(transform);
+            if (autoplay) { yield return AutoplayRun(); yield break; }
+            Meta.I.Show();
+        }
+
+        /** Test run: club creation + starter pack, team, hub, a gold pack with walkout, store, collection, then a short match. */
+        System.Collections.IEnumerator AutoplayRun()
+        {
+            var m = Meta.I;
+            m.Show(); yield return Ui.Wait(1.2f); Shot("accueil");
+            m.AutoCreate("Autoplay FC");
+            bool done = false;
+            m.OpenPack(PackKind.Starter, () => done = true);
+            while (!done) yield return null;
+            m.Club.AutoFill(); m.Team(true); yield return Ui.Wait(1.0f); Shot("equipe");
+            m.Club.Credits += 7500; done = false;
+            m.OpenPack(PackKind.Or, () => done = true);
+            while (!done) yield return null;
+            m.Hub(); yield return Ui.Wait(1.2f); Shot("hub");
+            m.Hide();
+            StartClubMatch(m.Club, 12345u, 2);
+        }
+
+        bool clubMatch;
+        public void StartClubMatch(MyClub c, uint seed, int half = 6)
+        {
+            Flow = new MatchFlow(c.Name, c.Starters, c.StaffCards, c.NextOpponent, half, seed);
+            Flow.Human = Side.A; clubMatch = true;
+            if (!autoplay) { Spectator = false; Highlights = true; Speed = 1f; }
+            killFeed.Clear(); castShown.Clear(); timeoutsLeft = 1; boostNext = false;
+            EnterPreRound();
+        }
+
+        /** Back to the club after the final screen. */
+        public void FinishMatch()
+        {
+            foreach (var a in actors) if (a != null) Destroy(a.gameObject);
+            fx.Clear(); pb = null; Phase = Phase.Menu;
+            if (clubMatch) { clubMatch = false; Meta.I.AfterMatch(Flow.Score[0], Flow.Score[1]); }
+            else Meta.I.Show();
         }
 
         void BuildWorld()
@@ -97,7 +148,8 @@ namespace ClutchDeck.Game
 
         void EnterPreRound()
         {
-            Phase = Phase.PreRound; phaseTimer = 0; lands.Clear(); closeupDone = false;
+            Phase = Phase.PreRound; phaseTimer = 0; lands.Clear(); closeupDone = false; Skipping = false;
+            if (Flow.Round == Flow.Half) timeoutsLeft = 1;
             fx.Clear(); planted = false; defuser = -1; plantAnimStarted.Clear();
             Side T = Flow.TSide, C = Flow.CtSide;
             if (autoplay && !Flow.IsPistol)   // test only: full buys so rifles, AWPs and all utility show up in the captures
@@ -126,8 +178,8 @@ namespace ClutchDeck.Game
             var inp = new RoundInput3
             {
                 CtSide = C, TStrat = tStrat.Id, CtSetup = ctSetup.Id, Rng = new Rng(seed),
-                Form = new[] { 0.0, 0.0 }, Tilt = new[] { Math.Min(1.5, Flow.Teams[0].LossStreak * 0.3), Math.Min(1.5, Flow.Teams[1].LossStreak * 0.3) },
-                Boost = new[] { 0.0, 0.0 },
+                Form = new[] { 0.0, 0.0 }, Tilt = new[] { boostNext && Flow.Human == Side.A ? 0 : Math.Min(1.5, Flow.Teams[0].LossStreak * 0.3), boostNext && Flow.Human == Side.B ? 0 : Math.Min(1.5, Flow.Teams[1].LossStreak * 0.3) },
+                Boost = new[] { boostNext && Flow.Human == Side.A ? 1.0 : 0.0, boostNext && Flow.Human == Side.B ? 1.0 : 0.0 },
                 Interactive = new[] { !Spectator && Flow.Human == Side.A, !Spectator && Flow.Human == Side.B },
                 Policy = MatchFlow.AiPolicy, P = P3.Default,
             };
@@ -138,6 +190,7 @@ namespace ClutchDeck.Game
                 inp.Loadout[s] = loadouts[s];
             }
             var round = new Round3(inp);
+            if (boostNext) { boostNext = false; calls.Add((0f, Flow.Human, "Temps mort : l'équipe se remobilise", "timeout")); }
             var caster = new Caster(new CastContext
             {
                 TeamNames = new[] { Flow.Teams[0].Name, Flow.Teams[1].Name }, Players = new[] { Flow.Teams[0].Players, Flow.Teams[1].Players },
@@ -178,10 +231,6 @@ namespace ClutchDeck.Game
             switch (Phase)
             {
                 case Phase.Menu:
-                    if (!autoplay) break;
-                    phaseTimer += dt;
-                    if (phaseTimer > 1.5f && Count("menu") == 0) Shot("menu");
-                    if (phaseTimer > 2.2f) { var names = MatchFlow.TeamNames; StartMatch(names[0], names[1], 2); }
                     break;
                 case Phase.PreRound:
                     phaseTimer += dt;
@@ -196,10 +245,12 @@ namespace ClutchDeck.Game
                     break;
                 case Phase.End:
                     phaseTimer += dt;
-                    if (autoplay && phaseTimer > 1.5f && Count("fin") == 0) { Shot("fin"); Debug.Log($"AUTOPLAY DONE {Flow.Teams[0].Name} {Flow.Score[0]}-{Flow.Score[1]} {Flow.Teams[1].Name}"); Application.Quit(); }
+                    if (autoplay && phaseTimer > 1.5f && Count("fin") == 0) { Shot("fin"); StartCoroutine(AutoplayEnd()); }
                     break;
             }
             DriveCamera();
+            if (Phase == Phase.Live || Phase == Phase.PostRound) map.UpdateOcclusion(cam.transform.position, cam.Focus);
+            else if (Phase == Phase.Menu || Phase == Phase.PreRound) map.UpdateOcclusion(cam.transform.position, cam.transform.position);
             if (autoplay) Watchdog();
         }
 
@@ -225,7 +276,7 @@ namespace ClutchDeck.Game
             }
             else if (!Paused)
             {
-                float next = SimT + dt * Speed;
+                float next = SimT + dt * EffectiveSpeed(dt);
                 if (!pb.Done && pb.Decision == null) next = Mathf.Min(next, pb.LastT);
                 if (pb.Decision != null) next = Mathf.Min(next, (float)pb.Decision.T);
                 SimT = next;
@@ -237,7 +288,7 @@ namespace ClutchDeck.Game
             ApplyFrame(SimT, dt);
             fx.Tick(SimT);
             if (autoplay) AutoShots();
-            if (pb.Done && pb.EndT >= 0 && SimT >= pb.EndT) EndRound();
+            if (pb.Done && pb.EndT >= 0 && SimT >= pb.EndT) { Skipping = false; EndRound(); }
         }
 
         Actor Act(Side s, int i) => i >= 0 && i < 5 ? actors[(int)s * 5 + i] : null;
@@ -330,6 +381,47 @@ namespace ClutchDeck.Game
 
         void EnterEnd() { Phase = Phase.End; phaseTimer = 0; }
 
+        System.Collections.IEnumerator AutoplayEnd()
+        {
+            var score = $"{Flow.Teams[0].Name} {Flow.Score[0]}-{Flow.Score[1]} {Flow.Teams[1].Name}";
+            yield return Ui.Wait(0.5f);
+            FinishMatch();
+            yield return Ui.Wait(1.5f); Shot("recompense");
+            Debug.Log($"AUTOPLAY DONE {score} credits {Meta.I.Club.Credits} rank {Meta.I.Club.Rank}");
+            Application.Quit();
+        }
+
+        // ======================= highlights ("temps forts"): fast when nothing happens, slow-motion on kills
+        public bool Highlights = true; public bool Skipping; float autoSpeed = 1f, contactDist = 99f;
+        public int timeoutsLeft; bool boostNext;
+        float EffectiveSpeed(float dt)
+        {
+            if (Skipping) return 40f;
+            if (!Highlights) return Speed;
+            float want = 1.2f;
+            if (pb != null)
+            {
+                contactDist = 99f;
+                for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++)
+                {
+                    var a = actors[i]; var b = actors[5 + j];
+                    if (a != null && b != null && a.Alive && b.Alive) contactDist = Mathf.Min(contactDist, Vector3.Distance(a.transform.position, b.transform.position));
+                }
+                bool killSoon = false, killNow = false;
+                foreach (var e in pb.Upcoming(SimT, 1.4f)) if (e.Type == EvType.kill) { killSoon = true; if (e.T - SimT < 0.35f) killNow = true; }
+                bool killJust = killFeed.Count > 0 && Time.time - killFeed[killFeed.Count - 1].time < 0.5f;
+                if (killNow || killJust) want = 0.55f;
+                else if (killSoon) want = 1f;
+                else if (planted) want = 1.3f;
+                else if (contactDist > 42f) want = 4f;
+                else if (contactDist > 26f) want = 2.2f;
+            }
+            autoSpeed = Mathf.MoveTowards(autoSpeed, want, dt * (want < autoSpeed ? 12f : 3f));
+            return autoSpeed;
+        }
+        public void UseTimeout() { if (timeoutsLeft > 0 && Phase == Phase.PreRound) { timeoutsLeft--; boostNext = true; } }
+        public bool BoostNext => boostNext;
+
         // ======================= camera direction
         void DriveCamera()
         {
@@ -366,6 +458,7 @@ namespace ClutchDeck.Game
                 for (int j = 0; j < 5; j++) { var c = Act(C, j); if (c == null || !c.Alive) continue; float d = Vector3.Distance(t.transform.position, c.transform.position); if (d < best) { best = d; bt = t; bc = c; } }
             }
             if (bt == null) { cam.WantFocus = map.Center; cam.WantDist = 60; return; }
+            contactDist = best;
             if (best > 45)
             {   // nobody close yet: follow the attacking pack
                 Vector3 sum = Vector3.zero; int n = 0;

@@ -27,6 +27,35 @@ namespace ClutchDeck.Game
             return new Vector2((p * c - q * b) / det, (q * a - p * b) / det);
         }
 
+        // ---- camera occlusion: buildings and walls between the camera and the action turn invisible (they keep their shadows)
+        readonly List<Renderer> occluders = new List<Renderer>();
+        void CollectOccluders()
+        {
+            foreach (var r in Root.GetComponentsInChildren<Renderer>(true))
+            {
+                var n = r.gameObject.name;
+                if (n.StartsWith("TOWN_") || n.StartsWith("WAL_") || n.StartsWith("DET_") || n.StartsWith("GATE_")) occluders.Add(r);
+            }
+        }
+        public void UpdateOcclusion(Vector3 cam, Vector3 focus)
+        {
+            var targets = new[] { focus + Vector3.up * 1.2f, focus + Vector3.up * 0.3f };
+            foreach (var r in occluders)
+            {
+                if (r == null) continue;
+                var b = r.bounds; b.Expand(0.4f);
+                bool hide = false;
+                foreach (var t in targets)
+                {
+                    var d = cam - t; float len = d.magnitude;
+                    if (b.Contains(t)) continue;
+                    if (b.IntersectRay(new Ray(t, d / len), out float hit) && hit < len) { hide = true; break; }
+                }
+                var mode = hide ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
+                if (r.shadowCastingMode != mode) r.shadowCastingMode = mode;
+            }
+        }
+
         public static WorldMap Build(Transform parent)
         {
             var m = new WorldMap();
@@ -37,7 +66,7 @@ namespace ClutchDeck.Game
                 m.Root.name = "Citadelle";
                 m.FromBlender = m.Calibrate();
                 if (!m.FromBlender) { Debug.LogWarning("[ClutchDeck] SPOT_* empties not found in citadelle: using procedural map"); Object.Destroy(m.Root); m.Root = null; }
-                else foreach (var r in m.Root.GetComponentsInChildren<MeshRenderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; }
+                else { foreach (var r in m.Root.GetComponentsInChildren<MeshRenderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; } m.CollectOccluders(); ProcTex.Apply(m.Root); }
             }
             if (m.Root == null) m.BuildProcedural(parent);
             m.Radar = BuildRadar();
