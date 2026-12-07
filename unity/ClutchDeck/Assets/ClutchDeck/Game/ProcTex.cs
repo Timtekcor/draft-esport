@@ -98,11 +98,12 @@ namespace ClutchDeck.Game
         /** Applies the detail textures to every map material (shared materials, done once). */
         public static void Apply(GameObject root)
         {
+            ApplyScanned(root);
             var done = new HashSet<Material>();
             foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                 foreach (var m in r.sharedMaterials)
                 {
-                    if (m == null || !done.Add(m)) continue;
+                    if (m == null || !done.Add(m) || m.name.EndsWith("_scan")) continue;
                     if (m.name.ToLowerInvariant().Contains("plant"))
                     {   // bomb-site zone: painted paving instead of a flat saturated block of colour
                         var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
@@ -118,6 +119,53 @@ namespace ClutchDeck.Game
                     m.SetFloat("_Smoothness", m.name.ToLowerInvariant().Contains("site") ? 0.25f : 0.12f);
                 }
             Weather(root);
+        }
+
+        /** Scanned CC0 surface key for a Blender material name (see Editor/ClutchDeckSurfaces.cs). */
+        static string ScanKey(string matName)
+        {
+            var n = matName.ToLowerInvariant();
+            if (n.Contains("glass") || n.Contains("lamp") || n.Contains("metal") || n.Contains("awning")) return null;
+            if (n.Contains("plant") || n.Contains("sitea") || n.Contains("siteb")) return "sitepave";
+            if (n.Contains("tunnelstone")) return "brick";
+            if (n.Contains("sand") || n.Contains("stonewarm") || n.Contains("stonecool") || n.Contains("tunnel")) return "paving";
+            if (n.Contains("plaster")) return "plaster";
+            if (n.Contains("building")) return "claywall";
+            if (n.Contains("concrete") || n.Contains("trim") || n.Contains("ground")) return "concrete";
+            if (n.Contains("wood") || n.Contains("frame")) return "planks";
+            if (n.Contains("roof")) return "tiles";
+            return null;
+        }
+
+        /** Swaps map materials for the scanned PBR ones (albedo, normal, occlusion, roughness), keeping a soft hint of the authored colour.
+         *  Materials with no scanned surface are left to the procedural path below. */
+        static void ApplyScanned(GameObject root)
+        {
+            var swap = new Dictionary<Material, Material>();
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials; bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i]; if (m == null) continue;
+                    if (!swap.TryGetValue(m, out var nm))
+                    {
+                        var key = ScanKey(m.name);
+                        var surf = key != null ? Resources.Load<Material>("ClutchDeck/Surfaces/Surf_" + key) : null;
+                        if (surf != null)
+                        {
+                            var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white;
+                            var hue = c / Mathf.Max(0.05f, c.maxColorComponent);
+                            float keep = key == "claywall" ? 0.1f : key == "sitepave" ? 0.4f : 0.2f;   // sites stay readable
+                            var tint = Color.Lerp(Color.white, hue, keep) * Mathf.Clamp(0.7f + 0.4f * c.maxColorComponent, 0.9f, 1.1f); tint.a = 1;
+                            nm = new Material(surf) { name = m.name + "_scan" }; nm.SetColor("_BaseColor", tint);
+                        }
+                        swap[m] = nm;
+                    }
+                    if (nm != null) { mats[i] = nm; changed = true; }
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
         }
 
         /** Small per-object tint drift (sun-faded plaster, older stone) so identical blocks stop reading as copies. */

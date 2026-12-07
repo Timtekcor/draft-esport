@@ -31,6 +31,7 @@ namespace ClutchDeck.Game.Editor
             Template("LitNormal", "Universal Render Pipeline/Lit", "Standard");   // keeps the _NORMALMAP variant in the build (ProcTex relief)
             var ln = AssetDatabase.LoadAssetAtPath<Material>($"{Dir}/Resources/ClutchDeck/Mat/LitNormal.mat");
             if (ln != null) { ln.EnableKeyword("_NORMALMAP"); EditorUtility.SetDirty(ln); }
+            ClutchDeckSurfaces.Setup();   // CC0 scanned surfaces and HDRI sky, when clutchdeck-assets/cc0 is present
             if (!File.Exists(Scene))
             {
                 var sc = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

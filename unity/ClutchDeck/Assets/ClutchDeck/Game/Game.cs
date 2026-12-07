@@ -138,6 +138,23 @@ namespace ClutchDeck.Game
             RenderSettings.ambientSkyColor = new Color(0.6f, 0.68f, 0.84f);
             RenderSettings.ambientEquatorColor = new Color(0.52f, 0.5f, 0.47f);
             RenderSettings.ambientGroundColor = new Color(0.33f, 0.3f, 0.26f);
+            var skyMat = Resources.Load<Material>("ClutchDeck/Sky");
+            if (skyMat != null)
+            {   // CC0 HDRI sky (Poly Haven kloofendal_48d): sky, ambient light and reflections; the sun sits where the photo's sun is (47.9 deg up)
+                const float hdriSunPhi = -34.19f, hdriSunElev = 47.9f;
+                float yaw = cam.BaseYaw + 35f;
+                sun.transform.rotation = Quaternion.Euler(hdriSunElev, yaw, 0);
+                var toSun = -sun.transform.forward; float phiW = Mathf.Atan2(toSun.z, toSun.x) * Mathf.Rad2Deg;
+                skyMat = new Material(skyMat); skyMat.SetFloat("_Rotation", Mathf.Repeat(hdriSunPhi - phiW, 360f));
+                RenderSettings.skybox = skyMat;
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox; RenderSettings.ambientIntensity = 1f;
+                RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+                var pgo = new GameObject("ReflectionProbe"); pgo.transform.SetParent(transform, false); pgo.transform.position = map.Center + Vector3.up * 6f;
+                var probe = pgo.AddComponent<ReflectionProbe>(); probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
+                probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting; probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+                probe.size = new Vector3(320, 80, 320); probe.resolution = 256; probe.hdr = true; probe.boxProjection = false;
+                probe.RenderProbe();   // rendered once: the map is static
+            }
             DynamicGI.UpdateEnvironment();   // the empty boot scene has no baked ambient probe: rebuild it from the trilight colours
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogColor = new Color(0.68f, 0.74f, 0.82f);
             RenderSettings.fogStartDistance = 120; RenderSettings.fogEndDistance = 420;

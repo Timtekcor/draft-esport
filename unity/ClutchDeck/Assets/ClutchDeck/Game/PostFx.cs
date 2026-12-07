@@ -26,7 +26,7 @@ namespace ClutchDeck.Game
                 // Realism: filmic ACES, restrained bloom, slightly warm daylight balance, soft lift-gamma-gain, a hint of grain
                 var bl = profile.Add<Bloom>(true); bl.intensity.Override(0.22f); bl.threshold.Override(1.2f); bl.scatter.Override(0.65f);
                 var vg = profile.Add<Vignette>(true); vg.intensity.Override(0.2f); vg.smoothness.Override(0.45f);
-                var ca = profile.Add<ColorAdjustments>(true); ca.postExposure.Override(0.2f); ca.contrast.Override(8f); ca.saturation.Override(-4f);
+                var ca = profile.Add<ColorAdjustments>(true); ca.postExposure.Override(0.55f); ca.contrast.Override(8f); ca.saturation.Override(-4f);
                 var wb = profile.Add<WhiteBalance>(true); wb.temperature.Override(6f); wb.tint.Override(1f);
                 var lgg = profile.Add<LiftGammaGain>(true); lgg.lift.Override(new Vector4(0.98f, 0.99f, 1.02f, -0.02f)); lgg.gain.Override(new Vector4(1.02f, 1f, 0.97f, 0f));
                 var fg = profile.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Thin1); fg.intensity.Override(0.12f); fg.response.Override(0.85f);
