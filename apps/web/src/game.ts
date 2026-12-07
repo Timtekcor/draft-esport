@@ -1,6 +1,6 @@
 import { players, staff, playerById, staffById, ROLES, type PlayerCard, type Role, type StaffCard } from "@draft/data";
 import { evaluateRoster, type RosterEvaluation } from "@draft/club";
-import { buildTeam, simulateMatch, Rng, type MatchResult, type SimTeam } from "@draft/sim";
+import { Rng, v2 } from "@draft/sim";
 
 export interface Club {
   name: string;
@@ -10,6 +10,8 @@ export interface Club {
   staff: { Coach: string | null; Analyste: string | null; Mental: string | null };
   wins: number; losses: number; matches: number;
   firstGoldClaimed: boolean;
+  /** CT position of each roster slot (slice 0.2). Missing on older saves. */
+  ctPos?: v2.CtPos[];
 }
 
 export const PACKS = {
@@ -86,9 +88,12 @@ export const DIFFICULTIES = [
 ] as const;
 
 const AI_NAMES = ["Mistral Five", "Basalt", "Overclock", "Lynx Academy", "Red Harbor", "Glacier"];
+const STYLES = [{ a: 0.75, label: "aime le site A" }, { a: 0.25, label: "aime le site B" }, { a: 0.5, label: "joue les deux sites" }];
 
-/** Squad Battles opponent: for each role, the card closest to the target rating. */
-export function aiOpponent(target: number, seed: number): { name: string; team: SimTeam; ovr: number } {
+export interface Opponent { name: string; setup: v2.TeamSetup; ovr: number; chem: number; style: string }
+
+/** Squad Battles opponent: for each role, the card closest to the target rating, plus a coach and a T-side habit. */
+export function aiOpponent(target: number, seed: number): Opponent {
   const r = new Rng(seed);
   const roster = ROLES.map((role) => {
     const cands = players.filter((p) => p.role === role).sort((a, b) => Math.abs(a.ovr - target) - Math.abs(b.ovr - target));
@@ -96,32 +101,23 @@ export function aiOpponent(target: number, seed: number): { name: string; team: 
   });
   const name = AI_NAMES[Math.floor(r.next() * AI_NAMES.length)]!;
   const coach = staff.filter((s) => s.type === "Coach")[Math.floor(r.next() * 4)]!;
-  const team = buildTeam({ name, players: roster, staff: [coach] });
-  return { name, team, ovr: team.rating };
+  const style = STYLES[Math.floor(r.next() * STYLES.length)]!;
+  const setup = v2.makeSetup({ name, players: roster, staff: [coach], tendencyA: style.a });
+  return { name, setup, ovr: setup.rating, chem: setup.teamChem, style: style.label };
 }
 
-export function playMatch(club: Club, opp: SimTeam, seed: number): { me: SimTeam; result: MatchResult } {
-  const me = buildTeam({ name: club.name, players: rosterCards(club) as PlayerCard[], staff: staffCards(club) });
-  return { me, result: simulateMatch(me, opp, seed) };
+export const clubCtPos = (club: Club): v2.CtPos[] => club.ctPos ?? [...v2.DEFAULT_CT_POS];
+export function mySetup(club: Club): v2.TeamSetup {
+  return v2.makeSetup({ name: club.name, players: rosterCards(club) as PlayerCard[], staff: staffCards(club), ctPos: clubCtPos(club) });
 }
 
-export function mvp(team: SimTeam, result: MatchResult, side: "A" | "B") {
-  const k = [0, 0, 0, 0, 0], d = [0, 0, 0, 0, 0];
-  for (const r of result.rounds) for (const e of r.kills) {
-    if (e.killer.side === side) k[e.killer.idx]!++;
-    if (e.victim.side === side) d[e.victim.idx]!++;
-  }
-  const i = k.indexOf(Math.max(...k));
-  return { player: team.players[i]!, kills: k, deaths: d };
+/** Pairs of starters from the same team: they trade each other better when they fight together. */
+export function duos(ps: PlayerCard[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (ps[i]!.team === ps[j]!.team) out.push([i, j]);
+  return out;
 }
-
-/** One sentence that explains the result from the biggest measurable gap (GDD 4, match summary). */
-export function explain(me: SimTeam, opp: SimTeam, won: boolean): string {
-  const dr = me.rating - opp.rating, dc = me.teamChem - opp.teamChem;
-  if (Math.abs(dc) >= 4) return dc > 0 ? `Votre chimie (${me.teamChem}/15 contre ${opp.teamChem}) a pesé dans les duels.` : `La chimie adverse (${opp.teamChem}/15 contre ${me.teamChem}) a fait la différence : cherchez des liens d'équipe ou de région.`;
-  if (Math.abs(dr) >= 3) return dr > 0 ? `Votre roster était mieux noté de ${dr.toFixed(1)} points.` : `L'adversaire était mieux noté de ${(-dr).toFixed(1)} points : visez un pack Or.`;
-  return won ? "Match serré, gagné sur la forme du jour et les clutchs." : "Match serré : la forme du jour a tourné en faveur de l'adversaire.";
-}
+export const isNatural = (p: PlayerCard, pos: v2.CtPos) => v2.NATURAL_POS[p.role]!.includes(pos);
 
 const KEY = "draft-esport-club-v1" // kept so existing clubs survive the rename;
 export function load(): Club | null { try { const s = localStorage.getItem(KEY); return s ? (JSON.parse(s) as Club) : null; } catch { return null; } }

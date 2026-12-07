@@ -2,14 +2,15 @@ import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ROLES, playerById, staffById, staff as ALL_STAFF, players as ALL_PLAYERS, type PlayerCard, type Role } from "@draft/data";
 import { evaluateRoster } from "@draft/club";
-import type { MatchResult, SimTeam } from "@draft/sim";
+import { v2 } from "@draft/sim";
 import { Card, StaffChip } from "./Card";
-import { Radar } from "./Radar";
+import { Match, type MatchSummary } from "./Match";
+import { MapView } from "./MapView";
 import * as G from "./game";
 import "./styles.css";
 
 type View = { k: "club" } | { k: "pick"; slot: number } | { k: "staff"; type: "Coach" | "Analyste" | "Mental" } | { k: "pack"; cards: G.PackCard[]; sold: number; idx: number }
-  | { k: "pre" } | { k: "match"; me: SimTeam; opp: SimTeam; result: MatchResult } | { k: "result"; me: SimTeam; opp: SimTeam; result: MatchResult; gold: boolean } | { k: "charte" };
+  | { k: "pre" } | { k: "tactic" } | { k: "match"; me: v2.TeamSetup; opp: G.Opponent; seed: number } | { k: "result"; me: v2.TeamSetup; opp: G.Opponent; sum: MatchSummary; gold: boolean } | { k: "charte" };
 
 function App() {
   const [club, setClub] = useState<G.Club | null>(() => G.load());
@@ -56,6 +57,7 @@ function App() {
           </section>
           <section className="actions">
             <button className="primary" onClick={() => setView({ k: "pre" })}>Jouer · Squad Battles</button>
+            <button onClick={() => setView({ k: "tactic" })}>Plan tactique</button>
             <button onClick={() => openPack("bronze")} disabled={club.credits < 750}>Pack Bronze · 750</button>
             <button onClick={() => openPack("or")} disabled={club.credits < 7500}>Pack Or · 7 500</button>
           </section>
@@ -70,13 +72,14 @@ function App() {
         </div><button onClick={() => setView({ k: "club" })}>Retour</button></main>
       )}
       {view.k === "pack" && <PackReveal v={view} onNext={() => view.idx < view.cards.length - 1 ? setView({ ...view, idx: view.idx + 1 }) : setView({ k: "club" })} />}
-      {view.k === "pre" && <PreMatch club={club} onPlay={(opp) => { const seed = crypto.getRandomValues(new Uint32Array(1))[0]!; const { me, result } = G.playMatch(club, opp, seed); setView({ k: "match", me, opp, result }); }} onBack={() => setView({ k: "club" })} />}
-      {view.k === "match" && <Radar me={view.me} opp={view.opp} result={view.result} onDone={() => {
-        const won = view.result.winner === "A";
+      {view.k === "pre" && <PreMatch club={club} onPlay={(opp) => setView({ k: "match", me: G.mySetup(club), opp, seed: crypto.getRandomValues(new Uint32Array(1))[0]! })} onBack={() => setView({ k: "club" })} />}
+      {view.k === "tactic" && <Tactic club={club} onSave={(ctPos) => { setClub({ ...club, ctPos }); setView({ k: "club" }); }} onBack={() => setView({ k: "club" })} />}
+      {view.k === "match" && <Match me={view.me} opp={view.opp} seed={view.seed} hasAnalyst={!!club.staff.Analyste} onDone={(sum) => {
+        const won = sum.won;
         let c: G.Club = { ...club, credits: club.credits + (won ? G.REWARD.win : G.REWARD.loss), matches: club.matches + 1, wins: club.wins + (won ? 1 : 0), losses: club.losses + (won ? 0 : 1) };
         let gold = false;
         if (won && !c.firstGoldClaimed) { gold = true; c = { ...c, firstGoldClaimed: true }; }
-        setClub(c); setView({ k: "result", me: view.me, opp: view.opp, result: view.result, gold });
+        setClub(c); setView({ k: "result", me: view.me, opp: view.opp, sum, gold });
       }} />}
       {view.k === "result" && <Result v={view} onGold={() => { const { club: c, result, sold } = G.addCards(club, G.rollPack("or", G.weakestRole(club))); setClub(c); setView({ k: "pack", cards: result, sold, idx: 0 }); }} onBack={() => setView({ k: "club" })} />}
     </div>
@@ -131,35 +134,67 @@ function PackReveal({ v, onNext }: { v: Extract<View, { k: "pack" }>; onNext: ()
   );
 }
 
-function PreMatch({ club, onPlay, onBack }: { club: G.Club; onPlay: (opp: SimTeam) => void; onBack: () => void }) {
+function PreMatch({ club, onPlay, onBack }: { club: G.Club; onPlay: (opp: G.Opponent) => void; onBack: () => void }) {
   const ev = G.evaluate(club)!;
   const seed = useMemo(() => club.matches * 7919 + 13, [club.matches]);
   const opps = G.DIFFICULTIES.map((d) => ({ d, o: G.aiOpponent(Math.round(ev.avgSlotOvr) + d.delta, seed + d.delta) }));
   return (
     <main className="picker">
       <h2>Squad Battles · Citadelle</h2>
-      <p>Votre note effective : <b>{ev.effectiveRating.toFixed(1)}</b>. Choisissez un adversaire IA ; victoire {G.REWARD.win} crédits, défaite {G.REWARD.loss}.</p>
+      <p>Votre note effective : <b>{ev.effectiveRating.toFixed(1)}</b>. Avant chaque round vous choisissez le call ou le setup et les achats ; pendant le round, les rotations et les sauvegardes. Victoire {G.REWARD.win} crédits, défaite {G.REWARD.loss}.</p>
       <div className="opps">{opps.map(({ d, o }) => (
-        <button key={d.id} className="opp" onClick={() => onPlay(o.team)}>
-          <small>{d.label}</small><b>{o.name}</b><span>Note {o.ovr.toFixed(1)} · chimie {o.team.teamChem}</span>
+        <button key={d.id} className="opp" onClick={() => onPlay(o)}>
+          <small>{d.label}</small><b>{o.name}</b><span>Note {o.ovr.toFixed(1)} · chimie {o.chem} · {o.style}</span>
         </button>))}</div>
-      <p className="empty-note">Veto, stratégies et temps morts : décrits dans le GDD, ajoutés au moteur en production.</p>
       <button onClick={onBack}>Retour</button>
     </main>
   );
 }
 
+function Tactic({ club, onSave, onBack }: { club: G.Club; onSave: (p: v2.CtPos[]) => void; onBack: () => void }) {
+  const ps = G.rosterCards(club) as PlayerCard[];
+  const [pos, setPos] = useState<v2.CtPos[]>(G.clubCtPos(club));
+  const set = (i: number, p: v2.CtPos) => { const n = [...pos]; const j = n.indexOf(p); if (j >= 0) n[j] = n[i]!; n[i] = p; setPos(n); };
+  const duos = G.duos(ps);
+  return (
+    <main className="picker tactic">
+      <h2>Plan tactique · postes CT sur Citadelle</h2>
+      <p>Chaque joueur tient une zone en défense. Un joueur à son poste naturel tient mieux l'angle ; un AWP au long ou au mid gagne les duels à distance. En attaque, les postes viennent du rôle et du call.</p>
+      <div className="tactic-grid">
+        <div className="radar-wrap"><MapView events={[]} t={0} ctSide="A" labels={{ A: [], B: [] }} tactic={{ pos, names: ps.map((p) => p.pseudo) }} /></div>
+        <div>
+          <table><thead><tr><th>Joueur</th><th>Poste CT</th><th>Naturel</th></tr></thead><tbody>
+            {ps.map((p, i) => <tr key={p.id}><td>{i + 1}. {p.pseudo} <small>{p.role}</small></td><td>
+              <select aria-label={`Poste de ${p.pseudo}`} value={pos[i]} onChange={(e) => set(i, e.target.value as v2.CtPos)}>
+                {v2.CT_ORDER.map((c) => <option key={c} value={c}>{v2.CT_POS[c].label}</option>)}
+              </select></td><td>{G.isNatural(p, pos[i]!) ? "Oui" : `Non, préfère ${v2.NATURAL_POS[p.role]!.map((c) => v2.CT_POS[c].label).join(" ou ")}`}</td></tr>)}
+          </tbody></table>
+          <h3>Duos</h3>
+          {duos.length ? <ul>{duos.map(([a, b]) => <li key={`${a}${b}`}>{ps[a]!.pseudo} et {ps[b]!.pseudo} ({ps[a]!.team}) se tradent mieux quand ils combattent ensemble : même voie en attaque, même site en défense.</li>)}</ul>
+            : <p className="empty-note">Aucun duo : deux joueurs de la même équipe forment un duo.</p>}
+          <div className="pre-actions"><button onClick={onBack}>Annuler</button><button className="primary" onClick={() => onSave(pos)}>Enregistrer le plan</button></div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 function Result({ v, onGold, onBack }: { v: Extract<View, { k: "result" }>; onGold: () => void; onBack: () => void }) {
-  const won = v.result.winner === "A";
-  const m = G.mvp(v.me, v.result, "A");
+  const { sum } = v;
+  const won = sum.won;
+  const mvp = sum.kills.indexOf(Math.max(...sum.kills));
+  const best = (b: MatchSummary["calls"], labels: Record<string, string>) => Object.entries(b).sort((x, y) => y[1].w / y[1].n - x[1].w / x[1].n || y[1].n - x[1].n).map(([k, r]) => `${labels[k]} ${r.w}/${r.n}`).join(" · ");
   return (
     <main className="result">
       <p className={`verdict ${won ? "win" : "loss"}`}>{won ? "Victoire" : "Défaite"}</p>
-      <h1>{v.result.scoreA} – {v.result.scoreB}</h1>
-      <p>{v.me.name} contre {v.opp.name}{v.result.overtimes ? ` · ${v.result.overtimes} prolongation(s)` : ""}</p>
-      <p className="explain">{G.explain(v.me, v.opp, won)}</p>
+      <h1>{sum.score.A} – {sum.score.B}</h1>
+      <p>{v.me.name} contre {v.opp.name}{sum.overtime ? ` · ${sum.overtime} prolongation(s)` : ""}</p>
+      <div className="explain">
+        <p><b>Vos calls en T :</b> {best(sum.calls, v2.T_CALLS) || "aucun"}</p>
+        <p><b>Vos setups en CT :</b> {best(sum.setups, v2.CT_SETUPS) || "aucun"}</p>
+      </div>
       <table><thead><tr><th>Joueur</th><th>Poste</th><th>Kills</th><th>Morts</th></tr></thead>
-        <tbody>{v.me.players.map((p, i) => <tr key={p.id} className={p.id === m.player.id ? "mvp" : ""}><td>{p.pseudo}{p.id === m.player.id ? " · MVP" : ""}</td><td>{ROLES[i] as Role}</td><td>{m.kills[i]}</td><td>{m.deaths[i]}</td></tr>)}</tbody></table>
+        <tbody>{v.me.players.map((p, i) => <tr key={p.id} className={i === mvp ? "mvp" : ""}><td>{p.pseudo}{i === mvp ? " · MVP" : ""}</td><td>{ROLES[i] as Role}</td><td>{sum.kills[i]}</td><td>{sum.deaths[i]}</td></tr>)}</tbody></table>
       <p>+{won ? G.REWARD.win : G.REWARD.loss} crédits</p>
       {v.gold ? <button className="primary" onClick={onGold}>Première victoire : ouvrir votre pack Or offert</button> : <button className="primary" onClick={onBack}>Retour au club</button>}
     </main>

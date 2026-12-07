@@ -12,3 +12,4 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm validate:sim
+      - run: pnpm validate:v2 1000
