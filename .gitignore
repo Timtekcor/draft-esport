@@ -3,3 +3,12 @@ dist
 *.tsbuildinfo
 .vite
 coverage
+unity/sim-tests/bin
+unity/sim-tests/obj
+unity/sim-tests/parity.json
+unity/ClutchDeck/Library
+unity/ClutchDeck/Temp
+unity/ClutchDeck/Logs
+unity/ClutchDeck/UserSettings
+unity/ClutchDeck/Build
+unity/sim-tests/parity3.txt

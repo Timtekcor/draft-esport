@@ -122,3 +122,4 @@ export function simulateSeries(A: SimTeam, B: SimTeam, n: number, seed = 1, P: S
   return { winRateA: wins / n, avgRounds: rounds / n, overtimeRate: ots / n, blowoutRate: blow / n, scores };
 }
 export * as v2 from "./v2/index.js";
+export * as v3 from "./v3/index.js";
