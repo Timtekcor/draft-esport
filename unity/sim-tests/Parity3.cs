@@ -17,6 +17,7 @@ static class Parity3
     static Loadout[] Full() => Enumerable.Range(0, 5).Select(i => new Loadout { Weapon = i == 1 ? Weapon.awp : Weapon.rifle, Armor = true, Kit = i >= 3, Smoke = 1, Flash = 2, Molly = 1 }).ToArray();
     static Loadout[] Eco() => Enumerable.Range(0, 5).Select(i => new Loadout { Weapon = Weapon.pistol, Smoke = 0, Flash = 1, Molly = 0 }).ToArray();
 
+    static string L(CastLine l) => $"{F(l.T)}/{l.Who}/{l.Hype}/{l.Text}";
     public static List<string> Trace(int n)
     {
         var lines = new List<string>();
@@ -36,6 +37,8 @@ static class Parity3
             inp.Loadout[(int)T] = s.Eco ? Eco() : Full(); inp.Loadout[(int)ctSide] = Full();
             var round = new Round3(inp);
             var it = round.Run();
+            var cast = new Caster(new CastContext { TeamNames = new[] { "Alpha", "Bravo" }, Players = new[] { Tier(72), Tier(72).Reverse().ToArray() }, CtSide = ctSide, Round = k + 1, Score = new[] { k, 1 }, TStrat = s.Id, CtSetup = c.Id, EcoT = s.Eco, MatchPoint = k == 2 ? Side.A : (Side?)null, Seed = (int)seed });
+            var cl = cast.Intro().Select(L).ToList();
             var ev = new List<string>(); int fr = 0; double sum = 0;
             while (it.MoveNext())
             {
@@ -46,6 +49,7 @@ static class Parity3
                     round.Answer = a; continue;
                 }
                 var v = (Ev3)it.Current;
+                cl.AddRange(cast.Feed(v).Select(L));
                 switch (v.Type)
                 {
                     case ClutchDeck.Sim.V3.EvType.frame: fr++; for (int i = 0; i < v.Frame.Length; i++) sum += v.Frame[i] * ((i % 7) + 1); break;
@@ -59,7 +63,7 @@ static class Parity3
                 }
             }
             var o = round.Outcome;
-            lines.Add(string.Join(" ", s.Id, c.Id, seed.ToString(), S(o.Winner), ReasonTxt[(int)o.Reason], B(o.Planted), o.Site.HasValue ? o.Site.Value.ToString() : "-", F(o.Duration), string.Join(",", o.AliveA), string.Join(",", o.AliveB), "F" + fr, F(sum), "|", string.Join(" ", ev)));
+            lines.Add(string.Join(" ", s.Id, c.Id, seed.ToString(), S(o.Winner), ReasonTxt[(int)o.Reason], B(o.Planted), o.Site.HasValue ? o.Site.Value.ToString() : "-", F(o.Duration), string.Join(",", o.AliveA), string.Join(",", o.AliveB), "F" + fr, F(sum), "|", string.Join(" ", ev), "#", string.Join(" ~ ", cl)));
         }
         return lines;
     }

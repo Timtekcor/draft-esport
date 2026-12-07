@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { players, ROLES } from "../packages/data/src/index.js";
 import { Rng } from "../packages/sim/src/rng.js";
 import { playRound3, type Decision3, type Ev3, type Loadout } from "../packages/sim/src/v3/sim.js";
+import { Caster } from "../packages/sim/src/v3/caster.js";
 import { T_STRATS, CT_SETUPS, DEFAULT_CT_POS } from "../packages/sim/src/v3/strats.js";
 
 const f = (x: number) => (x + 0).toFixed(6);
@@ -21,11 +22,14 @@ for (const s of T_STRATS) for (const c of CT_SETUPS) for (let k = 0; k < N; k++)
     ctSide, tStrat: s.id, ctSetup: c.id, loadout: lo, form: { A: 1.2, B: -0.7 }, tilt: { A: 0, B: 0.5 }, boost: { A: k % 2, B: 0 },
     rng: new Rng(seed), interactive, policy: (d: Decision3, r: Rng) => d.options[Math.floor(r.next() * d.options.length)]!,
   });
+  const cast = new Caster({ teams: { A: { name: "Alpha", players: tier(72) }, B: { name: "Bravo", players: tier(72).slice().reverse() } }, ctSide, round: k + 1, score: { A: k, B: 1 }, tStrat: s.id, ctSetup: c.id, ecoT: !!s.eco, matchPoint: k === 2 ? "A" : null, seed });
+  const cl: string[] = cast.intro().map((l) => `${f(l.t)}/${l.who}/${l.hype}/${l.text}`);
   const ev: string[] = []; let fr = 0, sum = 0;
   let r = g.next();
   while (!r.done) {
     const v = r.value as Ev3 | Decision3;
     if ("options" in v) { const a = v.options[Math.floor(v.t) % v.options.length]!; ev.push(["D", v.kind, v.team, f(v.t), a].join(":")); r = g.next(a); continue; }
+    cl.push(...cast.feed(v).map((l) => `${f(l.t)}/${l.who}/${l.hype}/${l.text}`));
     if (v.type === "frame") { fr++; v.p.forEach((x, i) => (sum += x * ((i % 7) + 1))); }
     else if (v.type === "kill") ev.push(["k", f(v.t), v.killer.team + v.killer.idx, v.victim.team + v.victim.idx, v.weapon, f(v.at[0]), f(v.at[1]), String(v.trade), String(v.flashed), v.through].join(":"));
     else if (v.type === "util") ev.push(["u", f(v.t), v.kind, v.team + v.by, f(v.land), f(v.from[0]), f(v.from[1])].join(":"));
@@ -37,7 +41,7 @@ for (const s of T_STRATS) for (const c of CT_SETUPS) for (let k = 0; k < N; k++)
     r = g.next();
   }
   const o = r.value;
-  lines.push([s.id, c.id, seed, o.winner, o.reason, String(o.planted), o.site ?? "-", f(o.duration), o.alive.A.join(","), o.alive.B.join(","), "F" + fr, f(sum), "|", ev.join(" ")].join(" "));
+  lines.push([s.id, c.id, seed, o.winner, o.reason, String(o.planted), o.site ?? "-", f(o.duration), o.alive.A.join(","), o.alive.B.join(","), "F" + fr, f(sum), "|", ev.join(" "), "#", cl.join(" ~ ")].join(" "));
 }
 writeFileSync(out, lines.join("\n") + "\n");
 console.log(`${lines.length} rounds -> ${out}`);
