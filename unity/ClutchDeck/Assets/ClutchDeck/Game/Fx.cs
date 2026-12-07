@@ -11,7 +11,7 @@ namespace ClutchDeck.Game
 
         readonly Transform root; readonly List<Item> items = new List<Item>();
         public GameObject BombGo; Light bombLight; float plantT = -1;
-        static Material tracerMat, smokeMat, fireMat, flashMat;
+        static Material tracerMat, smokeMat, fireMat, flashMat, scorchMat;
 
         public Fx(Transform parent)
         {
@@ -19,11 +19,14 @@ namespace ClutchDeck.Game
             if (tracerMat == null)
             {
                 tracerMat = Look.Unlit(new Color(1f, 0.85f, 0.45f, 0.9f), true);
-                smokeMat = Look.Transparent(new Color(0.82f, 0.84f, 0.86f, 0.92f));
-                fireMat = Look.Unlit(new Color(1f, 0.45f, 0.08f, 0.75f), true);
+                smokeMat = Look.Transparent(new Color(0.78f, 0.8f, 0.83f, 0.9f));
+                fireMat = Look.Unlit(new Color(2.2f, 0.75f, 0.12f, 0.85f), true);          // HDR: the flames feed the bloom
+                scorchMat = Look.Unlit(new Color(0.75f, 0.22f, 0.03f, 0.22f), true);    // glowing floor under the fire
                 flashMat = Look.Unlit(new Color(1f, 1f, 1f, 0.9f), true);
             }
         }
+
+        public int Count => items.Count;
 
         public void Clear()
         {
@@ -95,7 +98,7 @@ namespace ClutchDeck.Game
                 float g = Mathf.Clamp01((t - Start) / Grow); g = 1 - (1 - g) * (1 - g);
                 float a = Mathf.Clamp01((End - t) / FadeOut);
                 for (int i = 0; i < Puffs.Length; i++) Puffs[i].localScale = Target[i] * g;
-                var c = new Color(0.82f, 0.84f, 0.86f, 0.93f * a); Look.SetColor(Mat, c);
+                var c = new Color(0.78f, 0.8f, 0.83f, 0.9f * a); Look.SetColor(Mat, c);
             }
             public override void Kill() { foreach (var p in Puffs) if (p != null) Object.Destroy(p.gameObject); }
         }
@@ -111,7 +114,7 @@ namespace ClutchDeck.Game
                 for (int i = 0; i < Flames.Length; i++)
                 {
                     float s = a * (0.5f + 0.7f * Mathf.PerlinNoise(t * 6f + i * 1.7f, i));
-                    Flames[i].localScale = new Vector3(0.35f, s, 0.35f);
+                    Flames[i].localScale = new Vector3(0.22f, s * 1.2f, 0.22f);
                 }
             }
             public override void Kill() { if (Disc != null) Object.Destroy(Disc.parent.gameObject); }
@@ -147,14 +150,14 @@ namespace ClutchDeck.Game
             var mat = new Material(smokeMat);
             var puffs = new List<Transform>(); var target = new List<Vector3>();
             var rnd = new System.Random((int)(at.x * 31 + at.z * 17));
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 22; i++)
             {
                 var s = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.Destroy(s.GetComponent<Collider>());
                 s.transform.SetParent(root, false);
-                float ang = (float)rnd.NextDouble() * Mathf.PI * 2, r = (float)rnd.NextDouble() * radius * 0.6f;
-                s.transform.position = at + new Vector3(Mathf.Cos(ang) * r, 0.8f + (float)rnd.NextDouble() * 1.8f, Mathf.Sin(ang) * r);
+                float ang = (float)rnd.NextDouble() * Mathf.PI * 2, r = Mathf.Sqrt((float)rnd.NextDouble()) * radius * 0.75f;
+                s.transform.position = at + new Vector3(Mathf.Cos(ang) * r, 0.5f + (float)rnd.NextDouble() * 2.1f, Mathf.Sin(ang) * r);
                 var rr = s.GetComponent<Renderer>(); rr.sharedMaterial = mat; rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                float sz = radius * (0.9f + (float)rnd.NextDouble() * 0.6f);
+                float sz = radius * (0.55f + (float)rnd.NextDouble() * 0.35f);
                 s.transform.localScale = Vector3.zero; puffs.Add(s.transform); target.Add(new Vector3(sz, sz * 0.8f, sz));
             }
             items.Add(new Cloud { Puffs = puffs.ToArray(), Target = target.ToArray(), Mat = mat, Start = start, End = end });
@@ -165,14 +168,14 @@ namespace ClutchDeck.Game
             var g = new GameObject("Molotov"); g.transform.SetParent(root, false); g.transform.position = at;
             var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Object.Destroy(disc.GetComponent<Collider>());
             disc.transform.SetParent(g.transform, false); disc.transform.localPosition = Vector3.up * 0.03f; disc.transform.localScale = new Vector3(radius * 2, 0.01f, radius * 2);
-            disc.GetComponent<Renderer>().sharedMaterial = fireMat;
+            disc.GetComponent<Renderer>().sharedMaterial = scorchMat; disc.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var flames = new List<Transform>();
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 16; i++)
             {
                 var f = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(f.GetComponent<Collider>());
                 f.transform.SetParent(g.transform, false);
-                float ang = i * 2.4f, r = radius * (0.2f + 0.75f * ((i * 37) % 10) / 10f);
-                f.transform.localPosition = new Vector3(Mathf.Cos(ang) * r, 0.3f, Mathf.Sin(ang) * r);
+                float ang = i * 2.4f, r = radius * (0.1f + 0.8f * ((i * 37) % 10) / 10f);
+                f.transform.localPosition = new Vector3(Mathf.Cos(ang) * r, 0.3f, Mathf.Sin(ang) * r); f.transform.localRotation = Quaternion.Euler(0, i * 37f, 0);
                 f.GetComponent<Renderer>().sharedMaterial = fireMat; f.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 flames.Add(f.transform);
             }

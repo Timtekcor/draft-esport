@@ -60,3 +60,12 @@ Le jeu se construit au lancement (`Game.Boot`), la scène `Scenes/Match.unity` e
 Assets à copier depuis `clutchdeck-assets` (ignorés par git) : `Resources/ClutchDeck/Characters/{corsaires,sentinelles}.fbx` + textures, `Resources/ClutchDeck/Weapons/*.fbx` + `TEX_Palette_Weapons.png`.
 
 Test automatique : `ClutchDeck.exe -autoplay` joue un match court en spectateur à x4, enregistre des captures dans `autoplay/` à côté de l'exe et écrit `AUTOPLAY DONE` dans `Player.log`.
+
+- Captures par événement : menu, panneau d'achat (rounds 1 et 2), gros plan d'un joueur, premiers combats, fumées, molotovs, bombe posée, fins de round, fin de match. Le jeu repasse à x1 le temps que la caméra se cale.
+- En autoplay, chaque équipe a au moins 5 000 $ hors rounds pistolet (fusils, AWP et grenades visibles dans les captures).
+- Garde-fou : l'état est écrit dans `Player.log` toutes les 5 s ; au-delà de 7 min, `AUTOPLAY TIMEOUT` et sortie en erreur.
+- Le jeu tourne aussi sans le focus (`runInBackground`), sinon Windows le met en pause pendant le test.
+
+Banc de rendu (sans lancer le jeu) : `Unity.exe -batchmode -quit -projectPath <ClutchDeck> -executeMethod ClutchDeck.Game.Editor.ClutchDeckDiag.Render -out lookdev.png -view front|close|side|top` rend les deux équipes dans 6 poses avec leurs armes (`-litonly` : sans le shader AO).
+
+Pièges connus (corrigés) : le FBX personnage regarde -Z dans Unity (modèle tourné de 180° dans `Actor`) ; le maillage n'est pas lisible dans le build (ne pas tester `colors32`) ; un renderer URP créé par script n'a pas de `PostProcessData` (assigné dans `SetupPipeline`).

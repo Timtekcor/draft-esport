@@ -1,4 +1,5 @@
-// Stylized character shader for URP: palette texture x baked vertex-colour AO (red channel), wrapped diffuse, soft spec, rim.
+// Stylized character shader for URP: palette texture x baked vertex-colour AO (red channel), wrapped diffuse, soft spec,
+// team-coloured rim (reads at broadcast distance on dark outfits).
 Shader "ClutchDeck/CharacterAO"
 {
     Properties
@@ -7,7 +8,8 @@ Shader "ClutchDeck/CharacterAO"
         _BaseColor ("Tint", Color) = (1,1,1,1)
         _AOStrength ("Vertex AO", Range(0,1)) = 0.85
         _Smoothness ("Smoothness", Range(0,1)) = 0.3
-        _Rim ("Rim", Range(0,1)) = 0.25
+        _Rim ("Rim", Range(0,2)) = 0.25
+        _RimColor ("Rim colour (team)", Color) = (1,1,1,1)
     }
     SubShader
     {
@@ -27,7 +29,7 @@ Shader "ClutchDeck/CharacterAO"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST; half4 _BaseColor; half _AOStrength; half _Smoothness; half _Rim;
+                float4 _BaseMap_ST; half4 _BaseColor; half _AOStrength; half _Smoothness; half _Rim; half4 _RimColor;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
@@ -59,7 +61,7 @@ Shader "ClutchDeck/CharacterAO"
                 half3 h = normalize(l.direction + v);
                 half spec = pow(saturate(dot(n, h)), exp2(10.0h * _Smoothness + 1.0h)) * _Smoothness * saturate(nl) * atten;
                 half rim = pow(1.0h - saturate(dot(n, v)), 3.0h) * _Rim;
-                half3 c = albedo * (diffuse * lerp(0.75h, 1.0h, ao) + ambient) + spec * l.color + rim * SampleSH(float3(0, 1, 0));
+                half3 c = albedo * (diffuse * lerp(0.75h, 1.0h, ao) + ambient) + spec * l.color + rim * _RimColor.rgb;
                 c = MixFog(c, i.fog);
                 return half4(c, 1);
             }

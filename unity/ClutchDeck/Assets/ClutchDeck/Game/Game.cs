@@ -9,6 +9,7 @@ using ClutchDeck.Sim;
 using ClutchDeck.Sim.V3;
 using EvType = ClutchDeck.Sim.V3.EvType;
 using Site = ClutchDeck.Sim.V3.Site;
+using Util = ClutchDeck.Sim.V3.Util;
 using UnityEngine;
 
 namespace ClutchDeck.Game
@@ -39,22 +40,23 @@ namespace ClutchDeck.Game
         Vector3 eventFocus; float eventFocusUntil = -1;
 
         // ---- autoplay test
-        bool autoplay; string shotDir; int shots; float nextShotT;
+        bool autoplay; string shotDir; int shots;
+        string pendShot; float pendAt = -1; bool pendFollow; readonly Dictionary<string, int> shotCount = new Dictionary<string, int>();
+        readonly List<(float t, Util kind, Vector3 at)> lands = new List<(float, Util, Vector3)>(); bool closeupDone;
 
         void Awake()
         {
             I = this;
             autoplay = Environment.GetCommandLineArgs().Any(a => a == "-autoplay");
             Application.targetFrameRate = 120;
+            Application.runInBackground = true;   // a broadcast keeps playing when the window loses focus (and the autoplay test must not pause)
             QualitySettings.vSyncCount = 1;
             BuildWorld();
             if (autoplay)
             {
                 shotDir = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "autoplay");
                 Directory.CreateDirectory(shotDir);
-                Spectator = true; Speed = 4f;
-                var names = MatchFlow.TeamNames;
-                StartMatch(names[0], names[1], 2);
+                Spectator = true; Speed = 4f;   // the menu is shown first, then the match starts (see Update)
             }
         }
 
@@ -77,6 +79,7 @@ namespace ClutchDeck.Game
             RenderSettings.ambientSkyColor = new Color(0.62f, 0.7f, 0.82f);
             RenderSettings.ambientEquatorColor = new Color(0.55f, 0.53f, 0.5f);
             RenderSettings.ambientGroundColor = new Color(0.32f, 0.29f, 0.26f);
+            DynamicGI.UpdateEnvironment();   // the empty boot scene has no baked ambient probe: rebuild it from the trilight colours
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogColor = new Color(0.68f, 0.74f, 0.82f);
             RenderSettings.fogStartDistance = 120; RenderSettings.fogEndDistance = 420;
             QualitySettings.shadowDistance = 140;
@@ -94,9 +97,11 @@ namespace ClutchDeck.Game
 
         void EnterPreRound()
         {
-            Phase = Phase.PreRound; phaseTimer = 0;
+            Phase = Phase.PreRound; phaseTimer = 0; lands.Clear(); closeupDone = false;
             fx.Clear(); planted = false; defuser = -1; plantAnimStarted.Clear();
             Side T = Flow.TSide, C = Flow.CtSide;
+            if (autoplay && !Flow.IsPistol)   // test only: full buys so rifles, AWPs and all utility show up in the captures
+                foreach (var t in Flow.Teams) for (int i = 0; i < 5; i++) t.Money[i] = Math.Max(t.Money[i], 5000);
             buys[(int)T] = Flow.Recommend(T); buys[(int)C] = Flow.Recommend(C);
             var ai = Spectator ? new[] { Side.A, Side.B } : new[] { Flow.Human == Side.A ? Side.B : Side.A };
             tStrat = Flow.AiStrat(buys[(int)T]); ctSetup = Flow.AiSetup();
@@ -141,7 +146,7 @@ namespace ClutchDeck.Game
                 MatchPoint = Flow.MatchPointFor(Side.A) ? Side.A : Flow.MatchPointFor(Side.B) ? Side.B : (Side?)null, Seed = (int)seed,
             });
             pb = new RoundPlayback(round, caster);
-            SimT = 0; Phase = Phase.Live; nextShotT = 20f;
+            SimT = 0; Phase = Phase.Live; calls.Clear(); castShown.Clear(); killFeed.Clear();
             SpawnActors(loadouts);
             pb.Pull(4f);
             ApplyFrame(0, 1f);
@@ -172,9 +177,16 @@ namespace ClutchDeck.Game
             float dt = Time.deltaTime;
             switch (Phase)
             {
+                case Phase.Menu:
+                    if (!autoplay) break;
+                    phaseTimer += dt;
+                    if (phaseTimer > 1.5f && Count("menu") == 0) Shot("menu");
+                    if (phaseTimer > 2.2f) { var names = MatchFlow.TeamNames; StartMatch(names[0], names[1], 2); }
+                    break;
                 case Phase.PreRound:
                     phaseTimer += dt;
-                    if ((Spectator || autoplay) && phaseTimer > (autoplay ? 0.5f : 2.5f)) LaunchRound();
+                    if (autoplay && Flow.Round < 2 && phaseTimer > 1.2f && Count("achats") <= Flow.Round) Shot("achats");
+                    if ((Spectator || autoplay) && phaseTimer > (autoplay ? (Flow.Round < 2 ? 1.6f : 0.5f) : 2.5f)) LaunchRound();
                     break;
                 case Phase.Live: TickLive(dt); break;
                 case Phase.PostRound:
@@ -184,10 +196,22 @@ namespace ClutchDeck.Game
                     break;
                 case Phase.End:
                     phaseTimer += dt;
-                    if (autoplay && phaseTimer > 1.5f) { Shot("end"); Debug.Log($"AUTOPLAY DONE {Flow.Teams[0].Name} {Flow.Score[0]}-{Flow.Score[1]} {Flow.Teams[1].Name}"); Application.Quit(); }
+                    if (autoplay && phaseTimer > 1.5f && Count("fin") == 0) { Shot("fin"); Debug.Log($"AUTOPLAY DONE {Flow.Teams[0].Name} {Flow.Score[0]}-{Flow.Score[1]} {Flow.Teams[1].Name}"); Application.Quit(); }
                     break;
             }
             DriveCamera();
+            if (autoplay) Watchdog();
+        }
+
+        float nextWatch = 15f;
+        void Watchdog()
+        {   // the autoplay test must never hang: log the state regularly and give up after 7 minutes
+            if (Time.realtimeSinceStartup < nextWatch) return;
+            nextWatch = Time.realtimeSinceStartup + 5f;
+            string st = $"[ClutchDeck] watch {Phase} round {Flow?.Round + 1} simT {SimT:0.0} speed {Speed} pend {pendShot ?? "-"} cam {cam.Mode} frame {Time.frameCount} dt {Time.unscaledDeltaTime:0.000} fx {fx.Count}" +
+                (pb != null ? $" pb done {pb.Done} endT {pb.EndT:0.0} lastT {pb.LastT:0.0} decision {(pb.Decision != null ? pb.Decision.T.ToString("0.0") : "-")}" : "");
+            Debug.Log(st);
+            if (Time.realtimeSinceStartup > 420f) { Debug.LogError("AUTOPLAY TIMEOUT " + st); Application.Quit(1); }
         }
 
         void TickLive(float dt)
@@ -212,7 +236,7 @@ namespace ClutchDeck.Game
             foreach (var e in pb.Due(SimT)) OnEvent(e);
             ApplyFrame(SimT, dt);
             fx.Tick(SimT);
-            if (autoplay && SimT >= nextShotT) { Shot($"r{Flow.Round + 1:00}_{(int)SimT:000}"); nextShotT += 35f; }
+            if (autoplay) AutoShots();
             if (pb.Done && pb.EndT >= 0 && SimT >= pb.EndT) EndRound();
         }
 
@@ -231,7 +255,8 @@ namespace ClutchDeck.Game
                         fx.Shot(k.MuzzlePos, v.Chest, SimT, e.Weapon == Weapon.awp);
                         v.Die();
                         if (defuser == e.VictimIdx && e.VictimTeam == Flow.CtSide) defuser = -1;
-                        Focus(v.transform.position, 2.5f);
+                        Focus(Vector3.Lerp(v.transform.position, k.transform.position, 0.35f), 2.5f);
+                        if (autoplay) QueueShot("combat", 0.7f, 4);
                     }
                     AddKill(e);
                     break;
@@ -242,11 +267,13 @@ namespace ClutchDeck.Game
                     a?.Play(Anim.Throw);
                     var from = a != null ? a.transform.position + Vector3.up * 1.7f : map.W(e.From) + Vector3.up * 1.7f;
                     fx.Throw(e.Util, from, map.W(e.At), SimT, (float)e.Land, P3.Default, WorldMap.Cell);
+                    if (e.Util != Util.flash) lands.Add(((float)e.Land, e.Util, map.W(e.At)));
                     break;
                 }
                 case EvType.plant:
                     planted = true; bombPos = map.W(e.At);
                     fx.Plant(bombPos, SimT); Focus(bombPos, 3f);
+                    if (autoplay) QueueShot("bombe", 1.1f, 3);
                     feedNote = $"Bombe posée sur {e.Site}";
                     break;
                 case EvType.call:
@@ -268,7 +295,8 @@ namespace ClutchDeck.Game
             }
         }
 
-        void Focus(Vector3 p, float seconds) { eventFocus = p; eventFocusUntil = SimT + seconds; }
+        float eventDist = 15f;
+        void Focus(Vector3 p, float seconds, float dist = 15f) { eventFocus = p; eventFocusUntil = SimT + seconds; eventDist = dist; }
 
         void ApplyFrame(float t, float dt)
         {
@@ -297,7 +325,7 @@ namespace ClutchDeck.Game
             lastOutcome = o; lastWinnerName = Flow.Teams[(int)o.Winner].Name; lastWasCt = o.Winner == Flow.CtSide;
             Flow.ApplyOutcome(o, loadouts);
             Phase = Phase.PostRound; phaseTimer = 0;
-            if (autoplay) Shot($"r{Flow.Round:00}_end");
+            if (autoplay) Shot("finround");
         }
 
         void EnterEnd() { Phase = Phase.End; phaseTimer = 0; }
@@ -322,7 +350,7 @@ namespace ClutchDeck.Game
             }
             // Auto director
             cam.WantPitch = 54; cam.WantYaw = cam.BaseYaw;
-            if (SimT < eventFocusUntil) { cam.WantFocus = eventFocus; cam.WantDist = 20; return; }
+            if (SimT < eventFocusUntil) { cam.WantFocus = eventFocus; cam.WantDist = eventDist; return; }
             Side T = Flow.TSide, C = Flow.CtSide;
             if (planted)
             {
@@ -358,11 +386,44 @@ namespace ClutchDeck.Game
         int followIdx;
         int NextAlive(int from) { for (int k = 1; k <= 10; k++) { int j = (from + k) % 10; if (actors[j] != null && actors[j].Alive) return j; } return from; }
 
+        int Count(string name) => shotCount.TryGetValue(name, out var n) ? n : 0;
+
         void Shot(string name)
         {
             if (!autoplay || shots > 40) return;
-            shots++;
-            ScreenCapture.CaptureScreenshot(Path.Combine(shotDir, $"{shots:00}_{name}.png"));
+            shots++; shotCount[name] = Count(name) + 1;
+            ScreenCapture.CaptureScreenshot(Path.Combine(shotDir, $"{shots:00}_{name}_r{Flow?.Round + 1:00}.png"));
+        }
+
+        /** Event shots: the game drops to x1 while the camera settles, takes the picture, then goes back to x4. */
+        void QueueShot(string name, float delay, int max)
+        {
+            if (pendShot != null || Count(name) >= max) return;
+            pendShot = name; pendAt = Time.time + delay; Speed = 1f;
+        }
+
+        void AutoShots()
+        {
+            if (pendShot != null)
+            {
+                if (Time.time < pendAt) return;
+                Shot(pendShot); pendShot = null; Speed = 4f;
+                if (pendFollow) { pendFollow = false; cam.Mode = CamMode.Auto; }
+                return;
+            }
+            foreach (var l in lands)
+                if (SimT >= l.t + 0.8f && SimT < l.t + 3f)
+                {
+                    string n = l.kind == Util.smoke ? "fumee" : "molotov";
+                    if (Count(n) >= 2) continue;
+                    Focus(l.at, 3f, 26f); QueueShot(n, 1.4f, 2); return;
+                }
+            if (!closeupDone && Flow.Round < 3 && SimT >= 9f)
+            {   // close third-person look at one player (checks weapon grip, scale, materials)
+                closeupDone = true;
+                for (int k = 0; k < 10; k++) { int j = (Flow.Round * 3 + k) % 10; if (actors[j] != null && actors[j].Alive) { followIdx = j; break; } }
+                cam.Mode = CamMode.Follow; pendFollow = true; QueueShot("joueur", 1.6f, 3);
+            }
         }
     }
 }
