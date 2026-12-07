@@ -1,4 +1,4 @@
-// ClutchDeck slice 0.3: a broadcast-style CS match played by the v3 engine, with the French caster and in-round calls.
+﻿// ClutchDeck slice 0.3: a broadcast-style CS match played by the v3 engine, with the French caster and in-round calls.
 // The whole game is built at launch (no scene objects needed). "-autoplay" on the command line runs a short spectator
 // match at x4, saves screenshots next to the exe (autoplay/), logs "AUTOPLAY DONE" and quits.
 using System;
@@ -129,18 +129,19 @@ namespace ClutchDeck.Game
             cam.WantYaw = cam.BaseYaw; cam.WantFocus = map.Center; cam.WantDist = 110; cam.WantPitch = 68;
             // light: warm late-afternoon sun, cool sky ambient
             sun = new GameObject("Sun").AddComponent<Light>(); sun.transform.SetParent(transform, false);
-            sun.type = LightType.Directional; sun.color = new Color(1f, 0.93f, 0.82f); sun.intensity = 1.35f;
-            sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.8f;
-            sun.transform.rotation = Quaternion.Euler(48f, cam.BaseYaw + 35f, 0);
+            // realism pass: stronger, lower sun (longer, crisper shadows), darker shadow fill so the volumes read
+            sun.type = LightType.Directional; sun.color = new Color(1f, 0.9f, 0.76f); sun.intensity = 1.9f;
+            sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.95f; sun.shadowBias = 0.03f; sun.shadowNormalBias = 0.3f;
+            sun.transform.rotation = Quaternion.Euler(40f, cam.BaseYaw + 35f, 0);
             RenderSettings.sun = sun;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.62f, 0.7f, 0.82f);
-            RenderSettings.ambientEquatorColor = new Color(0.55f, 0.53f, 0.5f);
-            RenderSettings.ambientGroundColor = new Color(0.32f, 0.29f, 0.26f);
+            RenderSettings.ambientSkyColor = new Color(0.6f, 0.68f, 0.84f);
+            RenderSettings.ambientEquatorColor = new Color(0.52f, 0.5f, 0.47f);
+            RenderSettings.ambientGroundColor = new Color(0.33f, 0.3f, 0.26f);
             DynamicGI.UpdateEnvironment();   // the empty boot scene has no baked ambient probe: rebuild it from the trilight colours
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogColor = new Color(0.68f, 0.74f, 0.82f);
             RenderSettings.fogStartDistance = 120; RenderSettings.fogEndDistance = 420;
-            QualitySettings.shadowDistance = 140;
+            QualitySettings.shadowDistance = 160;
             PostFx.Setup(cam.Cam, transform);
         }
 
@@ -197,7 +198,7 @@ namespace ClutchDeck.Game
                 inp.Loadout[s] = loadouts[s];
             }
             var round = new Round3(inp);
-            if (boostNext) { boostNext = false; calls.Add((0f, Flow.Human, "Temps mort : l'équipe se remobilise", "timeout")); }
+            if (boostNext) { boostNext = false; calls.Add((0f, Flow.Human, "Temps mort : l'Ã©quipe se remobilise", "timeout")); }
             var caster = new Caster(new CastContext
             {
                 TeamNames = new[] { Flow.Teams[0].Name, Flow.Teams[1].Name }, Players = new[] { Flow.Teams[0].Players, Flow.Teams[1].Players },
@@ -332,7 +333,7 @@ namespace ClutchDeck.Game
                     planted = true; bombPos = map.W(e.At);
                     fx.Plant(bombPos, SimT); Focus(bombPos, 3f);
                     if (autoplay) QueueShot("bombe", 1.1f, 3);
-                    feedNote = $"Bombe posée sur {e.Site}";
+                    feedNote = $"Bombe posÃ©e sur {e.Site}";
                     break;
                 case EvType.call:
                     if (e.Tag == "defusing" && planted)

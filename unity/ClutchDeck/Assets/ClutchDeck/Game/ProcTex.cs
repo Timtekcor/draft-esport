@@ -1,4 +1,4 @@
-// Procedural tiling surface textures (albedo detail + normal map) for the Blender map materials, generated at boot.
+﻿// Procedural tiling surface textures (albedo detail + normal map) for the Blender map materials, generated at boot.
 // They multiply the material's own colour, so the palette stays as authored. Real scanned textures can replace them later.
 using System.Collections.Generic;
 using UnityEngine;
@@ -106,7 +106,7 @@ namespace ClutchDeck.Game
                     if (m.name.ToLowerInvariant().Contains("plant"))
                     {   // bomb-site zone: painted paving instead of a flat saturated block of colour
                         var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
-                        float g = c.grayscale; var soft = Color.Lerp(new Color(g, g, g), c, 0.5f) * 0.85f; soft.a = 1;
+                        float g = c.grayscale; var soft = Color.Lerp(new Color(g, g, g), c, 0.3f) * 0.9f; soft.a = 1;
                         m.SetColor("_BaseColor", soft); m.SetColor("_Color", soft);
                         var pv = Make("paving", Paving, 4f); m.SetTexture("_BaseMap", pv.Item1); m.SetTexture("_MainTex", pv.Item1);
                         continue;
@@ -117,6 +117,24 @@ namespace ClutchDeck.Game
                     m.SetTexture("_BumpMap", t.Value.normal); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP");
                     m.SetFloat("_Smoothness", m.name.ToLowerInvariant().Contains("site") ? 0.25f : 0.12f);
                 }
+            Weather(root);
+        }
+
+        /** Small per-object tint drift (sun-faded plaster, older stone) so identical blocks stop reading as copies. */
+        static void Weather(GameObject root)
+        {
+            var mpb = new MaterialPropertyBlock();
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.sharedMaterials.Length != 1 || r.sharedMaterial == null) continue;
+                var n = r.sharedMaterial.name.ToLowerInvariant();
+                if (!(n.Contains("plaster") || n.Contains("building") || n.Contains("stone") || n.Contains("concrete") || n.Contains("wood") || n.Contains("roof"))) continue;
+                var p = r.transform.position; int s = Mathf.RoundToInt(p.x * 7.3f) * 31 + Mathf.RoundToInt(p.z * 5.1f) * 17 + Mathf.RoundToInt(p.y * 3f);
+                float k = 0.9f + 0.14f * Hash(s, 3, 91), warm = (Hash(s, 5, 92) - 0.5f) * 0.06f;
+                var c = r.sharedMaterial.HasProperty("_BaseColor") ? r.sharedMaterial.GetColor("_BaseColor") : Color.white;
+                var t = new Color(c.r * k * (1 + warm), c.g * k, c.b * k * (1 - warm), 1);
+                r.GetPropertyBlock(mpb); mpb.SetColor("_BaseColor", t); r.SetPropertyBlock(mpb);
+            }
         }
     }
 }
