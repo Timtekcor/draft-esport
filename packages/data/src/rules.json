@@ -1,0 +1,78 @@
+{
+ "roles": [
+  "Entry",
+  "AWPer",
+  "Support",
+  "Lurker",
+  "IGL"
+ ],
+ "attributes": [
+  "AIM",
+  "REFLEX",
+  "UTILITY",
+  "GAMESENSE",
+  "CLUTCH",
+  "LEADERSHIP"
+ ],
+ "weights": {
+  "Entry": {
+   "AIM": 0.35,
+   "REFLEX": 0.25,
+   "UTILITY": 0.1,
+   "GAMESENSE": 0.15,
+   "CLUTCH": 0.1,
+   "LEADERSHIP": 0.05
+  },
+  "AWPer": {
+   "AIM": 0.3,
+   "REFLEX": 0.35,
+   "UTILITY": 0.05,
+   "GAMESENSE": 0.15,
+   "CLUTCH": 0.1,
+   "LEADERSHIP": 0.05
+  },
+  "Support": {
+   "AIM": 0.2,
+   "REFLEX": 0.1,
+   "UTILITY": 0.35,
+   "GAMESENSE": 0.2,
+   "CLUTCH": 0.1,
+   "LEADERSHIP": 0.05
+  },
+  "Lurker": {
+   "AIM": 0.25,
+   "REFLEX": 0.15,
+   "UTILITY": 0.1,
+   "GAMESENSE": 0.25,
+   "CLUTCH": 0.2,
+   "LEADERSHIP": 0.05
+  },
+  "IGL": {
+   "AIM": 0.15,
+   "REFLEX": 0.1,
+   "UTILITY": 0.2,
+   "GAMESENSE": 0.2,
+   "CLUTCH": 0.05,
+   "LEADERSHIP": 0.3
+  }
+ },
+ "chemEffect": {
+  "0": -4.0,
+  "1": -1.0,
+  "2": 1.0,
+  "3": 2.5
+ },
+ "sim": {
+  "scale": 40.0,
+  "ct_adv": 0.6,
+  "eco_pen": 6.0,
+  "force_pen": 3.0,
+  "lead_k": 0.1,
+  "util_k": 0.06,
+  "clutch_k": 0.25,
+  "entry_first": 2.5,
+  "form_sd": 5.0,
+  "full": 3900,
+  "force": 2000
+ }
+}

@@ -1,0 +1,1 @@
+{ "files": [], "references": [ { "path": "packages/data" }, { "path": "packages/sim" }, { "path": "packages/club" } ] }
