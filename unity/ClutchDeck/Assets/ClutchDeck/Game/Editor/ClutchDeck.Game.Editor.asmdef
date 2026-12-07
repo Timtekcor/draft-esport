@@ -1,0 +1,25 @@
+{
+    "name": "ClutchDeck.Game.Editor",
+    "rootNamespace": "ClutchDeck.Game.Editor",
+    "references": [
+        "ClutchDeck.Sim",
+        "ClutchDeck.Game",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "14.0.0",
+            "define": "CLUTCHDECK_URP"
+        }
+    ],
+    "noEngineReferences": false
+}

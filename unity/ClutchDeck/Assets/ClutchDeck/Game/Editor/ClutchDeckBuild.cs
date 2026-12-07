@@ -1,0 +1,108 @@
+// Batch-mode entry points (Tim never opens the editor):
+//   Unity.exe -batchmode -quit -projectPath <ClutchDeck> -executeMethod ClutchDeck.Game.Editor.ClutchDeckBuild.Build -out <dir>\ClutchDeck.exe
+// Setup() creates the render pipeline (URP when installed), runtime material templates, the boot scene and build settings.
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+#if CLUTCHDECK_URP
+using UnityEngine.Rendering.Universal;
+#endif
+
+namespace ClutchDeck.Game.Editor
+{
+    public static class ClutchDeckBuild
+    {
+        const string Dir = "Assets/ClutchDeck";
+        const string Scene = Dir + "/Scenes/Match.unity";
+
+        [MenuItem("ClutchDeck/Setup")]
+        public static void Setup()
+        {
+            Folder(Dir + "/Scenes"); Folder(Dir + "/Settings"); Folder(Dir + "/Resources/ClutchDeck/Mat");
+            SetupPipeline();
+            Template("Lit", "Universal Render Pipeline/Lit", "Standard");
+            Template("Unlit", "Universal Render Pipeline/Unlit", "Unlit/Color");
+            Template("CharacterAO", "ClutchDeck/CharacterAO", null);
+            if (!File.Exists(Scene))
+            {
+                var sc = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                EditorSceneManager.SaveScene(sc, Scene);
+            }
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
+            PlayerSettings.companyName = "Tim"; PlayerSettings.productName = "ClutchDeck";
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;
+            AssetDatabase.SaveAssets();
+            Debug.Log("[ClutchDeck] setup done");
+        }
+
+        static void Folder(string path)
+        {
+            var parts = path.Split('/'); var cur = parts[0];
+            for (int i = 1; i < parts.Length; i++) { var next = cur + "/" + parts[i]; if (!AssetDatabase.IsValidFolder(next)) AssetDatabase.CreateFolder(cur, parts[i]); cur = next; }
+        }
+
+        static void Template(string name, string shader, string fallback)
+        {
+            var path = $"{Dir}/Resources/ClutchDeck/Mat/{name}.mat";
+            var sh = Shader.Find(shader) ?? (fallback != null ? Shader.Find(fallback) : null);
+            if (sh == null) { Debug.LogWarning($"[ClutchDeck] shader {shader} not found"); return; }
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+            else m.shader = sh;
+            EditorUtility.SetDirty(m);
+        }
+
+        static void SetupPipeline()
+        {
+#if CLUTCHDECK_URP
+            var assetPath = Dir + "/Settings/ClutchDeck_URP.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(assetPath);
+            if (asset == null)
+            {
+                var rd = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(rd, Dir + "/Settings/ClutchDeck_Renderer.asset");
+                // Screen-space AO renderer feature (type looked up by name: its visibility differs between URP versions)
+                var ssaoType = Type.GetType("UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusion, Unity.RenderPipelines.Universal.Runtime");
+                if (ssaoType != null)
+                {
+                    var f = (ScriptableRendererFeature)ScriptableObject.CreateInstance(ssaoType);
+                    f.name = "SSAO";
+                    AssetDatabase.AddObjectToAsset(f, rd);
+                    rd.rendererFeatures.Add(f);
+                    rd.SetDirty();
+                }
+                asset = UniversalRenderPipelineAsset.Create(rd);
+                AssetDatabase.CreateAsset(asset, assetPath);
+            }
+            asset.shadowDistance = 140f; asset.shadowCascadeCount = 2; asset.supportsHDR = true; asset.msaaSampleCount = 4;
+            asset.supportsCameraDepthTexture = true;
+            EditorUtility.SetDirty(asset);
+            GraphicsSettings.defaultRenderPipeline = asset;
+            for (int i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i, false); QualitySettings.renderPipeline = asset; }
+            Debug.Log("[ClutchDeck] URP pipeline set");
+#else
+            Debug.LogWarning("[ClutchDeck] URP not installed: built-in pipeline");
+#endif
+        }
+
+        public static void Build()
+        {
+            Setup();
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-out");
+            var exe = i >= 0 && i + 1 < args.Length ? args[i + 1] : Path.GetFullPath("../../ClutchDeckJeu/ClutchDeck.exe");
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { Scene }, locationPathName = exe, target = BuildTarget.StandaloneWindows64, options = BuildOptions.None,
+            });
+            Debug.Log($"[ClutchDeck] build {report.summary.result} -> {exe} ({report.summary.totalErrors} errors)");
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+    }
+}
