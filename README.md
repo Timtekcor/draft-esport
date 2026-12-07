@@ -1,4 +1,4 @@
-# Draft eSport (titre de travail)
+# ClutchDeck (anciennement Draft eSport)
 
 Jeu de collection et de management esport tactique : packs de cartes joueurs et staff, chimie, matchs simulés round par round.
 

@@ -123,7 +123,7 @@ export function explain(me: SimTeam, opp: SimTeam, won: boolean): string {
   return won ? "Match serré, gagné sur la forme du jour et les clutchs." : "Match serré : la forme du jour a tourné en faveur de l'adversaire.";
 }
 
-const KEY = "draft-esport-club-v1";
+const KEY = "draft-esport-club-v1" // kept so existing clubs survive the rename;
 export function load(): Club | null { try { const s = localStorage.getItem(KEY); return s ? (JSON.parse(s) as Club) : null; } catch { return null; } }
 export function save(c: Club) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* storage unavailable: session-only */ } }
 export function reset() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }

@@ -30,7 +30,7 @@ function App() {
   return (
     <div className="app">
       <header className="top">
-        <button className="brand" onClick={() => setView({ k: "club" })}>Draft <span>eSport</span></button>
+        <button className="brand" onClick={() => setView({ k: "club" })}>Clutch<span>Deck</span></button>
         <div className="wallet" title="Crédits gagnés en jouant">{club.credits.toLocaleString("fr-FR")} <small>crédits</small></div>
       </header>
       {view.k === "club" && ev && (
@@ -88,7 +88,7 @@ function Onboarding({ onCreate }: { onCreate: (n: string) => void }) {
   return (
     <main className="onboard">
       <h1>Montez votre club.</h1>
-      <p>Draft eSport est un jeu de collection et de management d'esport tactique. Composez 5 joueurs, trouvez la chimie, puis regardez le match se jouer round par round.</p>
+      <p>ClutchDeck est un jeu de collection et de management d'esport tactique. Composez 5 joueurs, trouvez la chimie, puis regardez le match se jouer round par round.</p>
       <form onSubmit={(e) => { e.preventDefault(); onCreate(name.trim() || "Mon club"); }}>
         <label htmlFor="cn">Nom du club</label>
         <input id="cn" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} placeholder="Mon club" />
