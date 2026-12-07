@@ -217,7 +217,7 @@ export function* playRound3(inp: RoundInput): Generator<Ev3 | Decision3, Outcome
       }
       if (s.k === "hold") {
         a.face = norm([sp(s.face)[0] - a.pos[0], sp(s.face)[1] - a.pos[1]]);
-        const until = Math.min(s.until ?? Infinity, sigTime(a.team, s.sig, s.delay ?? 0));
+        const until = Math.min(s.until ?? Infinity, s.sig === undefined && s.until !== undefined ? Infinity : sigTime(a.team, s.sig, s.delay ?? 0)); // a timed hold (CT push) waits for its clock
         if (now >= until) { a.step++; continue; }
         // utility scheduled before the end of the hold is thrown from the hold spot
         for (let j = a.step + 1; j < a.plan.length && a.plan[j]!.k === "throw";) {

@@ -27,7 +27,7 @@ export const AREAS: { name: string; r: Rect }[] = [
   { name: "Portes B", r: [80, 32, 10, 12] },
 ];
 /** Walls carved back out of the areas to make chokepoints (doors). */
-const WALLS: Rect[] = [
+export const WALLS: Rect[] = [
   [11, 63, 4, 3], [18, 63, 3, 3], // long doors: gap x 15..18
   [44, 45, 3, 2], [53, 45, 3, 2], // mid doors: gap x 47..53
   [80, 36, 2, 2], [88, 36, 2, 2], // B doors: gap x 82..88

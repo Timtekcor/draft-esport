@@ -117,6 +117,7 @@ static class Program
     {
         var mode = args.Length > 0 ? args[0] : "parity";
         if (mode == "criteria") return Criteria(args.Length > 1 ? int.Parse(args[1]) : 500);
+        if (mode == "parity3") return Parity3.Run(args.Length > 1 ? args[1] : "parity3.txt");
         return Parity(args.Length > 1 ? args[1] : "parity.json");
     }
 }

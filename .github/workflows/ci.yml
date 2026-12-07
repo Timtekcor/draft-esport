@@ -28,3 +28,6 @@ jobs:
       - run: pnpm exec tsx tools/parity-dump.ts 60 unity/sim-tests/parity.json
       - run: dotnet run -c Release --project unity/sim-tests -- parity unity/sim-tests/parity.json
       - run: dotnet run -c Release --project unity/sim-tests -- criteria 1000
+      - run: pnpm exec tsx tools/gen-cs-v3.ts && git diff --exit-code unity/ClutchDeck/Assets/ClutchDeck/Sim/V3/V3Data.cs
+      - run: pnpm exec tsx tools/parity-dump-v3.ts 6 unity/sim-tests/parity3.txt
+      - run: dotnet run -c Release --project unity/sim-tests -- parity3 unity/sim-tests/parity3.txt
