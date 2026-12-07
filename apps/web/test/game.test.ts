@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ROLES, playerById } from "@draft/data";
 import * as G from "../src/game";
+import { v2 } from "@draft/sim";
 
 describe("club economy (GDD 5 and 7)", () => {
   it("starter club covers the 5 roles with non-gold cards and 2 000 credits", () => {
@@ -32,10 +33,13 @@ describe("club economy (GDD 5 and 7)", () => {
     expect(sold).toBe(G.QUICK_SELL[dup.rarity]);
     expect(club.credits).toBe(c.credits + sold);
   });
-  it("a match against an AI opponent returns a legal result", () => {
+  it("a v2 match against an AI opponent returns a legal result", () => {
     const c = G.newClub("t");
     const opp = G.aiOpponent(65, 3);
-    const { result } = G.playMatch(c, opp.team, 42);
-    expect(Math.max(result.scoreA, result.scoreB)).toBeGreaterThanOrEqual(13);
+    const m = v2.playMatchV2(G.mySetup(c), opp.setup, 42);
+    expect(Math.max(m.state.score.A, m.state.score.B)).toBeGreaterThanOrEqual(13);
+  });
+  it("default CT positions use each of the 5 spots once", () => {
+    expect(new Set(G.clubCtPos(G.newClub("t"))).size).toBe(5);
   });
 });
