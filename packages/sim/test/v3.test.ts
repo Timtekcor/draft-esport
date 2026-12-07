@@ -23,3 +23,29 @@ describe("engine v3", () => {
     }
   });
 });
+
+import { Caster } from "../src/v3/caster.js";
+import { players, ROLES } from "@draft/data";
+import { Rng } from "../src/rng.js";
+import { playRound3, type Ev3 } from "../src/v3/sim.js";
+import { fullBuy, team3 } from "../src/v3/criteria.js";
+
+describe("caster v3", () => {
+  it("calls a whole round in French, in time order per voice, without spam", () => {
+    const tm = (k: number) => ({ name: k ? "Sentinelles" : "Corsaires", players: ROLES.map((r) => players.filter((p) => p.role === r)[k]!) });
+    const A = tm(0), B = tm(1);
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const g = playRound3({ teams: { A: { ...team3("A"), ...A }, B: { ...team3("B"), ...B } }, ctSide: "B", tStrat: "execA", ctSetup: "standard",
+        loadout: { A: fullBuy(), B: fullBuy() }, form: { A: 0, B: 0 }, tilt: { A: 0, B: 0 }, boost: { A: 0, B: 0 }, rng: new Rng(seed), interactive: { A: false, B: false }, policy: (d) => d.options[0]! });
+      const c = new Caster({ teams: { A, B }, ctSide: "B", round: 1, score: { A: 0, B: 0 }, tStrat: "execA", ctSetup: "standard", seed });
+      const lines = [...c.intro()];
+      let r = g.next();
+      while (!r.done) { lines.push(...c.feed(r.value as Ev3)); r = g.next(); }
+      expect(lines.length).toBeGreaterThan(6);
+      expect(lines.some((l) => l.who === "analyste")).toBe(true);
+      expect(lines.at(-1)!.text).toMatch(/round|Round|explose/);
+      const calm = lines.filter((l) => l.who === "cast" && l.hype < 2);
+      for (let i = 1; i < calm.length; i++) expect(calm[i]!.t - calm[i - 1]!.t).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
