@@ -71,7 +71,8 @@ export const NATURAL_POS: Record<string, CtPos[]> = {
 };
 export const DEFAULT_CT_POS: CtPos[] = ["bEntrance", "aLong", "bAnchor", "mid", "aAnchor"]; // in ROLES order
 
-export const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+// sqrt rather than Math.hypot: same bits in JavaScript and C# (Unity port parity)
+export const dist = (a: Pt, b: Pt) => { const dx = a[0] - b[0], dy = a[1] - b[1]; return Math.sqrt(dx * dx + dy * dy); };
 const ADJ = new Map<NodeId, { to: NodeId; d: number }[]>();
 for (const c of CORRIDORS) for (let i = 1; i < c.path.length; i++) {
   const a = c.path[i - 1]!, b = c.path[i]!, d = dist(NODES[a].p, NODES[b].p);

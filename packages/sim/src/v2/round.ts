@@ -11,7 +11,7 @@ export interface V2Params {
   formSd: number; tSpeed: number; ctSpeed: number; tilt: number; boost: number; gs: number; site: number;
 }
 export const V2: V2Params = {
-  scale: 9, skill: 50, hold: 5.5, offPos: 2, awpLong: 3, util: 2, utilK: 0.06, famK: 0.7, ctUtil: 2,
+  scale: 9, skill: 54, hold: 5.5, offPos: 2, awpLong: 3, util: 2, utilK: 0.06, famK: 0.7, ctUtil: 2,
   num: 1.2, trade: 3, duo: 1.5, postPlant: 4, flank: 3, clutchK: 0.12, surprise: 2,
   formSd: 1.5, tSpeed: 4.4, ctSpeed: 5.2, tilt: 0.8, boost: 1.5, gs: 0.04, site: 5,
 };
@@ -324,7 +324,7 @@ export function* playRound(ctx: RoundCtx): Generator<RoundEvent | Decision, Roun
     const t0 = Math.max(tNow + 6, 70);
     if (rest.length === 1 && alive[C].size >= 3) {
       const a = yield* ask({ kind: "save", team: T, t: t0 - 2, prompt: `1 contre ${alive[C].size} sans la bombe posée. Sauver l'arme ?`, options: ["save", "play"] });
-      if (a === "save") { emit({ t: t0, type: "info", text: "Le dernier T sauve son arme" }); yield* flush(); return finish(C, "temps", ROUND_TIME); }
+      if (a === "save") { emit({ t: t0, type: "info", text: "Le dernier T sauve son arme" }); { const o = finish(C, "temps", ROUND_TIME); yield* flush(); return o; } }
     }
     for (const i of [...alive[C]]) move(C, i, node[T][rest[0]!]!, t0 - 4, P.ctSpeed);
     fight(rest, [...alive[C]], { at: node[T][rest[0]!]!, t0, tBonus: P.flank });
@@ -332,7 +332,7 @@ export function* playRound(ctx: RoundCtx): Generator<RoundEvent | Decision, Roun
     yield* flush(); return r;
   }
   const ts = Math.max(...arrivals.map((a) => a.t));
-  if (ts > ROUND_TIME - PLANT_TIME) { yield* flush(); return finish(C, "temps", ROUND_TIME); }
+  if (ts > ROUND_TIME - PLANT_TIME) { { const o = finish(C, "temps", ROUND_TIME); yield* flush(); return o; } }
   const defenders = [...alive[C]].filter((i) => (node[C][i] === sn && avail[i]! <= ts + 1) || (CT_POS[cPos[i]!].site === site && !rotated[i]));
   for (const i of defenders) if (node[C][i] !== sn) avail[i] = move(C, i, sn, ts - 3, P.ctSpeed);
   if (defenders.length) {
@@ -350,7 +350,7 @@ export function* playRound(ctx: RoundCtx): Generator<RoundEvent | Decision, Roun
     const t0 = tNow + 6;
     if (rest.length === 1 && alive[C].size >= 3) {
       const a = yield* ask({ kind: "save", team: T, t: t0 - 2, prompt: `1 contre ${alive[C].size}, site perdu. Sauver l'arme ?`, options: ["save", "play"] });
-      if (a === "save") { yield* flush(); return finish(C, "temps", ROUND_TIME); }
+      if (a === "save") { { const o = finish(C, "temps", ROUND_TIME); yield* flush(); return o; } }
     }
     fight(rest, [...alive[C]], { at: sn, t0, tBonus: P.flank });
     const r = finishIfDone(tNow + 0.5) ?? finish(C, "temps", ROUND_TIME);
@@ -373,25 +373,28 @@ export function* playRound(ctx: RoundCtx): Generator<RoundEvent | Decision, Roun
     const a = yield* ask({ kind: "save", team: C, t: tPlant + 1, prompt: `Bombe posée à ${site}, ${retakers.length} contre ${tAlive}. Sauver les armes ?`, options: ["save", "play"] });
     if (a === "save") {
       emit({ t: tPlant + 2, type: "info", text: "Les CT sauvent leurs armes" });
+      const o = finish(T, "bombe", tPlant + BOMB_TIME);
       yield* flush();
-      return finish(T, "bombe", tPlant + BOMB_TIME);
+      return o;
     }
   }
   const tRetake = Math.max(arrive, tPlant + 4);
-  if (tRetake >= tPlant + BOMB_TIME - 5) { yield* flush(); return finish(T, "bombe", tPlant + BOMB_TIME); }
+  if (tRetake >= tPlant + BOMB_TIME - 5) { { const o = finish(T, "bombe", tPlant + BOMB_TIME); yield* flush(); return o; } }
   if (retakers.some((i) => ps[C][i]!.util > 0)) { util("smoke", sn, tRetake - 1.5, C, "tSpawn"); util("flash", sn, tRetake - 0.5, C); }
   const all = [...alive[T]];
   const flankBonus = flankers.some((i) => alive[T].has(i)) ? 1 : 0;
   fight(all, retakers, { at: sn, t0: tRetake, tBonus: P.postPlant + flankBonus * P.flank * 0.5 });
-  if (alive[T].size) { yield* flush(); return finish(T, "élimination", tNow + 0.5); }
+  if (alive[T].size) { { const o = finish(T, "élimination", tNow + 0.5); yield* flush(); return o; } }
   const kit = [...alive[C]].some((i) => ps[C][i]!.kit);
   const defuseEnd = tNow + 1 + (kit ? 5 : 10);
   if (defuseEnd <= tPlant + BOMB_TIME) {
     emit({ t: defuseEnd, type: "defuse" });
+    const o = finish(C, "défuse", defuseEnd);
     yield* flush();
-    return finish(C, "défuse", defuseEnd);
+    return o;
   }
   emit({ t: tNow + 1, type: "info", text: "Pas le temps de désamorcer" });
+  const o = finish(T, "bombe", tPlant + BOMB_TIME);
   yield* flush();
-  return finish(T, "bombe", tPlant + BOMB_TIME);
+  return o;
 }
