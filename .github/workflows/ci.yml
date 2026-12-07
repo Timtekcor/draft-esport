@@ -13,3 +13,17 @@ jobs:
       - run: pnpm test
       - run: pnpm validate:sim
       - run: pnpm validate:v2 1000
+  unity-sim:
+    # The Unity simulation (C#) must reproduce the TypeScript reference traces exactly.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsx tools/parity-dump.ts 60 unity/sim-tests/parity.json
+      - run: dotnet run -c Release --project unity/sim-tests -- parity unity/sim-tests/parity.json
+      - run: dotnet run -c Release --project unity/sim-tests -- criteria 1000
